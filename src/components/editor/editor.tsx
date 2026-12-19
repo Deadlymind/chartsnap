@@ -111,7 +111,11 @@ export function Editor({ sample }: { sample: string | null }) {
   const [initial] = useState(() => initialDoc(sample));
   const [doc, setDocState] = useState<ChartDoc>(initial.doc);
   const [saved, setSaved] = useState<ChartDoc[]>(() => loadSaved());
-  const [changed, setChanged] = useState(() => !loadSaved().some((d) => d.id === initial.doc.id));
+  // "Saved" only while the working copy is identical to the saved chart with the same id.
+  const [changed, setChanged] = useState(() => {
+    const match = loadSaved().find((d) => d.id === initial.doc.id);
+    return !match || JSON.stringify(match) !== JSON.stringify(initial.doc);
+  });
   const [tab, setTab] = useState("data");
   const [view, setView] = useState<"chart" | "table">("chart");
   const [savedOpen, setSavedOpen] = useState(false);
@@ -132,6 +136,11 @@ export function Editor({ sample }: { sample: string | null }) {
     const timer = setTimeout(() => storeCurrent(doc), 400);
     return () => clearTimeout(timer);
   }, [doc]);
+
+  // A sample link is a one-off: once it is open, drop ?sample= so that a reload restores the work in progress instead of a fresh sample.
+  useEffect(() => {
+    if (sample && storeCurrent(initial.doc)) window.history.replaceState(null, "", window.location.pathname);
+  }, [sample, initial.doc]);
 
   const onSpec = useCallback((patch: Partial<ChartSpec>) => edit((d) => ({ ...d, spec: { ...healSpec(d.spec, buildDataset(d.data)), ...patch } })), [edit]);
   const onData = useCallback((update: (d: DataState) => DataState) => edit((d) => ({ ...d, data: update(d.data) })), [edit]);
@@ -183,17 +192,18 @@ export function Editor({ sample }: { sample: string | null }) {
 
   const save = useCallback(() => {
     const stamped = { ...doc, name: doc.name.trim() || "Untitled chart", updatedAt: Date.now() };
-    const list = [stamped, ...saved.filter((d) => d.id !== stamped.id)];
+    // Start from what is in storage now: another tab may have saved a chart since this one loaded.
+    const list = [stamped, ...loadSaved().filter((d) => d.id !== stamped.id)];
     if (!storeSaved(list)) return toast.error("Could not save. Your browser's storage for this site is full or switched off.");
     setSaved(list);
     setDocState(stamped);
     setChanged(false);
     toast.success("Chart saved in this browser", { description: "Open it again from Saved charts." });
-  }, [doc, saved]);
+  }, [doc]);
 
   const duplicate = () => {
     const copy: ChartDoc = { ...doc, id: uid(), name: `${doc.name.trim() || "Untitled chart"} copy`, updatedAt: Date.now() };
-    const list = [copy, ...saved];
+    const list = [copy, ...loadSaved()];
     if (!storeSaved(list)) return toast.error("Could not save the copy. Your browser's storage for this site is full or switched off.");
     setSaved(list);
     open(copy, true);
@@ -412,11 +422,10 @@ export function Editor({ sample }: { sample: string | null }) {
           open(d, true);
           setSavedOpen(false);
         }}
-        onDuplicate={(d) => updateSaved([{ ...d, id: uid(), name: `${d.name} copy`, updatedAt: Date.now() }, ...saved])}
+        onDuplicate={(d) => updateSaved([{ ...d, id: uid(), name: `${d.name} copy`, updatedAt: Date.now() }, ...loadSaved()])}
         onDelete={(d) => {
-          const before = saved;
-          updateSaved(saved.filter((x) => x.id !== d.id));
-          toast(`Deleted "${d.name}"`, { action: { label: "Undo", onClick: () => updateSaved(before) } });
+          updateSaved(loadSaved().filter((x) => x.id !== d.id));
+          toast(`Deleted "${d.name}"`, { action: { label: "Undo", onClick: () => updateSaved([d, ...loadSaved().filter((x) => x.id !== d.id)]) } });
         }}
       />
 

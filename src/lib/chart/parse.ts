@@ -24,6 +24,9 @@ export function detectDelimiter(text: string): string {
     .filter((l) => l.trim() !== "")
     .slice(0, 40);
   if (lines.length === 0) return ",";
+  // One column of numbers such as 1,200: the commas are thousands separators, not delimiters.
+  const grouped = /^\s*[-+(]?\s*[$€£¥]?\s*\d{1,3}(,\d{3})+(\.\d+)?\s*[%)]?\s*$/;
+  if (!/[\t;|]/.test(text) && lines.some((l) => l.includes(",")) && lines.every((l) => !l.includes(",") || grouped.test(l))) return "\t";
   let best = ",";
   let bestTotal = 0;
   for (const d of DELIMITERS) {
@@ -137,7 +140,9 @@ function splitNumber(raw: string): NumberParts | null {
   let suffix = "";
   let multiplier = 1;
   takeSign();
-  let m = new RegExp(`^([${CUR}]|[A-Z]{1,2}\\$|[A-Z]{3}(?=[\\s\\d.,-]))\\s*`).exec(s);
+  // Only real currency codes count as a prefix: "INV-1001", "SKU 12" and "JAN 2024" are text or dates, not numbers.
+  const ISO = "USD|EUR|GBP|JPY|CHF|CAD|AUD|NZD|CNY|INR|SEK|NOK|DKK|PLN|CZK|HUF|RON|BGN|BRL|MXN|ARS|CLP|COP|ZAR|KRW|TRY|RUB|UAH|SGD|HKD|TWD|AED|SAR|QAR|KWD|EGP|MAD|ILS|THB|IDR|MYR|PHP|VND|PKR|NGN";
+  let m = new RegExp(`^([${CUR}]|[A-Z]{1,2}\\$|(?:${ISO})(?=[\\s\\d.,-]))\\s*`).exec(s);
   if (m) {
     prefix = /^[A-Z]{3}$/.test(m[1]) ? `${m[1]} ` : m[1];
     s = s.slice(m[0].length);
@@ -211,7 +216,8 @@ export function parseNumber(raw: string, style: "dot" | "comma"): ParsedNumber |
   if (!parts) return null;
   const n = toNumber(parts.body, style);
   if (!n) return null;
-  const value = (parts.negative ? -n.value : n.value) * parts.multiplier;
+  // toPrecision drops the floating-point residue of 4.1 × 1e6 (4099999.9999999995).
+  const value = Number(((parts.negative ? -n.value : n.value) * parts.multiplier).toPrecision(15));
   return { value, prefix: parts.prefix, suffix: parts.suffix, decimals: parts.multiplier === 1 ? n.decimals : 0 };
 }
 

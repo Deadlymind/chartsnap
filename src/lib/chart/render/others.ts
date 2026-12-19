@@ -1,5 +1,6 @@
 import { formatValue, niceScale, niceStep, stepDecimals, type Scale } from "../format";
 import { heatStops, inkOn, rampColor, seriesColors } from "../palettes";
+import { parseNumber } from "../parse";
 import { el, truncate, type SvgNode } from "../svg";
 import type { Column } from "../types";
 import { scaleFor } from "./cartesian";
@@ -299,8 +300,8 @@ export function drawScatter(c: Ctx, P: Prepared): void {
     value: (v) => (v >= yScale.min && v <= yScale.max ? py(v) : null),
     fmtValue: (v) => fmtData(c, v, cols[0] ?? null, yUnit),
     xPos: (key) => {
-      const v = Number(key.trim());
-      if (key.trim() === "" || !Number.isFinite(v) || v < xScale.min || v > xScale.max) return null;
+      const v = parseNumber(key, c.ds.decimal)?.value ?? null;
+      if (v === null || v < xScale.min || v > xScale.max) return null;
       return { c: px(v), lo: px(v), hi: px(v) };
     },
     point: (category, col) => {
@@ -355,7 +356,10 @@ export function drawHistogram(c: Ctx, P: Prepared): Bins | null {
   const k = bins.counts.length;
   const unit = unitOf(c, series.col);
   const nf = c.spec.number;
-  const edgeText = (v: number) => formatValue(v, nf, { decimals: Math.max(stepDecimals(bins.step), 0), compact: nf.compact === "on", ...unit });
+  const edgeNeed = Math.max(stepDecimals(bins.step), 0);
+  // A bin edge must not be rounded away by a fixed Decimals setting.
+  const edgeNf = nf.decimals !== "auto" && (nf.compact === "on" || nf.decimals < edgeNeed) ? { ...nf, decimals: "auto" as const } : nf;
+  const edgeText = (v: number) => formatValue(v, edgeNf, { decimals: edgeNeed, compact: nf.compact === "on", ...unit });
 
   const yTitle = spec.yTitle.trim() || "Count";
   const xTitle = spec.xTitle.trim() || series.name;
@@ -429,8 +433,8 @@ export function drawHistogram(c: Ctx, P: Prepared): Bins | null {
     value: (v) => (v >= 0 && v <= yScale.max ? py(v) : null),
     fmtValue: (v) => String(v),
     xPos: (key) => {
-      const v = Number(key.trim());
-      if (key.trim() === "" || !Number.isFinite(v) || v < x0 || v > x1) return null;
+      const v = parseNumber(key, c.ds.decimal)?.value ?? null;
+      if (v === null || v < x0 || v > x1) return null;
       return { c: px(v), lo: px(v), hi: px(v) };
     },
   });

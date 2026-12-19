@@ -1,4 +1,5 @@
 import { formatValue, stepDecimals, type Scale } from "../format";
+import { parseNumber } from "../parse";
 import { seriesColors } from "../palettes";
 import { el, textEl, truncate, wrapText, type Measure, type SvgNode } from "../svg";
 import type { ChartSpec, Column, ColumnType, Dataset, FontId } from "../types";
@@ -192,7 +193,10 @@ export function sharedUnit(c: Ctx, cols: Column[]): Unit {
 export function fmtTick(c: Ctx, v: number, scale: Scale, unit: Unit): string {
   const nf = c.spec.number;
   const compact = nf.compact === "on" || (nf.compact === "auto" && Math.max(Math.abs(scale.min), Math.abs(scale.max)) >= 10000);
-  return formatValue(v, nf, { decimals: stepDecimals(scale.step), compact, ...unit });
+  const need = stepDecimals(scale.step);
+  // A tick label must equal its gridline, so a fixed Decimals setting that would round it (0.5 to "1", 1.5M to "2M") is not used on the axis.
+  const tickNf = nf.decimals !== "auto" && (compact || nf.decimals < need) ? { ...nf, decimals: "auto" as const } : nf;
+  return formatValue(v, tickNf, { decimals: need, compact, ...unit });
 }
 
 /** Data label: at most two decimals, shortened only when the format asks for it. */
@@ -423,10 +427,8 @@ export interface AnnotationLayers {
   over: SvgNode[];
 }
 
-const toNumber = (s: string) => {
-  const v = Number(s.trim().replace(/,/g, "."));
-  return s.trim() === "" || !Number.isFinite(v) ? null : v;
-};
+/** Reads a typed value the way the data is read, so "1,000" is a thousand in dot-decimal data and "1,5" is 1.5 in comma-decimal data. */
+const toNumber = (s: string, style: "dot" | "comma") => parseNumber(s, style)?.value ?? null;
 
 /** Draws reference lines, highlighted ranges, highlighted points and text notes. */
 export function annotate(c: Ctx, m: AnnotationMap): AnnotationLayers {
@@ -491,7 +493,7 @@ export function annotate(c: Ctx, m: AnnotationMap): AnnotationLayers {
       let pos: number | null = null;
       let text = a.label.trim();
       if (onValue) {
-        const v = toNumber(a.value);
+        const v = toNumber(a.value, c.ds.decimal);
         pos = v === null ? null : (m.value?.(v) ?? null);
         if (v !== null && m.fmtValue) text = text ? `${text} ${m.fmtValue(v)}` : m.fmtValue(v);
       } else pos = m.xPos?.(a.value)?.c ?? null;
@@ -505,8 +507,8 @@ export function annotate(c: Ctx, m: AnnotationMap): AnnotationLayers {
       let lo: number | null = null;
       let hi: number | null = null;
       if (onValue) {
-        const v0 = toNumber(a.from);
-        const v1 = toNumber(a.to);
+        const v0 = toNumber(a.from, c.ds.decimal);
+        const v1 = toNumber(a.to, c.ds.decimal);
         lo = v0 === null ? null : (m.value?.(v0) ?? null);
         hi = v1 === null ? null : (m.value?.(v1) ?? null);
       } else {
