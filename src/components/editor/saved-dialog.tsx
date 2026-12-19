@@ -47,9 +47,9 @@ export function SavedDialog({ open, onOpenChange, saved, currentId, onOpen, onDu
                 <li key={doc.id} className="flex items-center gap-3 rounded-xl border p-2">
                   <Thumbnail doc={doc} />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">
-                      {doc.name}
-                      {doc.id === currentId && <span className="ml-2 rounded-full bg-brand-soft px-1.5 py-0.5 text-[11px] font-medium text-brand">Open now</span>}
+                    <p className="flex items-center gap-2 text-sm font-medium">
+                      <span className="min-w-0 truncate">{doc.name}</span>
+                      {doc.id === currentId && <span className="shrink-0 rounded-full bg-brand-soft px-1.5 py-0.5 text-[11px] font-medium text-brand">Open now</span>}
                     </p>
                     <p className="text-xs text-muted-foreground">
                       {CHART_TYPES.find((t) => t.id === doc.spec.type)?.label ?? "Chart"} · {Math.max(0, doc.data.cells.length - (doc.data.hasHeader ? 1 : 0))} rows · saved{" "}
