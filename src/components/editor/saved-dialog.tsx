@@ -47,8 +47,8 @@ export function SavedDialog({ open, onOpenChange, saved, currentId, onOpen, onDu
                 <li key={doc.id} className="flex items-center gap-3 rounded-xl border p-2">
                   <Thumbnail doc={doc} />
                   <div className="min-w-0 flex-1">
-                    <p className="flex items-center gap-2 text-sm font-medium">
-                      <span className="min-w-0 truncate">{doc.name}</span>
+                    <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium">
+                      <span className="max-w-full min-w-0 truncate">{doc.name}</span>
                       {doc.id === currentId && <span className="shrink-0 rounded-full bg-brand-soft px-1.5 py-0.5 text-[11px] font-medium text-brand">Open now</span>}
                     </p>
                     <p className="text-xs text-muted-foreground">
