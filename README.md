@@ -1,5 +1,7 @@
 # ChartSnap
 
+**Live site: [chartsnap.deadlymind.com](https://chartsnap.deadlymind.com)**
+
 A free online chart maker that turns pasted or uploaded data into clean, exportable charts, entirely in the browser. There is no backend, database, authentication, analytics or paid API: data is parsed, drawn and exported on the user's device.
 
 ## Features
