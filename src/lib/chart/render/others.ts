@@ -12,6 +12,7 @@ import {
   fmtData,
   fmtFull,
   fmtTick,
+  fmtTyped,
   frame,
   label,
   tickLabels,
@@ -155,9 +156,10 @@ export function drawPie(c: Ctx, P: Prepared): void {
 function dateTicks(min: number, max: number, count: number): { ticks: number[]; text: (t: number) => string } {
   const day = 86400000;
   const span = max - min;
+  const gap = span / count;
   const text = (t: number) => {
     const iso = new Date(t).toISOString();
-    return span > 700 * day ? iso.slice(0, 4) : span > 60 * day ? iso.slice(0, 7) : iso.slice(0, 10);
+    return gap >= 366 * day ? iso.slice(0, 4) : gap >= 31 * day ? iso.slice(0, 7) : gap >= day ? iso.slice(0, 10) : iso.slice(0, 16).replace("T", " ");
   };
   return { ticks: Array.from({ length: count + 1 }, (_, i) => min + (span * i) / count), text };
 }
@@ -298,7 +300,7 @@ export function drawScatter(c: Ctx, P: Prepared): void {
   const notes = annotate(c, {
     plot,
     value: (v) => (v >= yScale.min && v <= yScale.max ? py(v) : null),
-    fmtValue: (v) => fmtData(c, v, cols[0] ?? null, yUnit),
+    fmtValue: (v, d = 0) => fmtTyped(c, v, d, cols[0] ?? null, yUnit),
     xPos: (key) => {
       const v = parseNumber(key, c.ds.decimal)?.value ?? null;
       if (v === null || v < xScale.min || v > xScale.max) return null;
@@ -325,7 +327,7 @@ export interface Bins {
 export function binValues(values: number[], requested: number): Bins {
   const min = Math.min(...values);
   const max = Math.max(...values);
-  if (min === max) return { edges: [min - 0.5, min + 0.5], counts: [values.length], step: 1 };
+  if (min === max) return { edges: [min - 0.5, min + 0.5], counts: [values.length], step: 0.5 };
   const k = requested > 0 ? requested : clamp(Math.ceil(Math.log2(values.length)) + 1, 5, 30);
   const step = niceStep((max - min) / k);
   const start = Math.floor(min / step + 1e-9) * step;

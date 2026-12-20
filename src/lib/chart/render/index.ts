@@ -1,3 +1,4 @@
+import { stepDecimals } from "../format";
 import { getPalette } from "../palettes";
 import { el, type Measure } from "../svg";
 import { CHART_TYPES, type ChartSpec, type Dataset } from "../types";
@@ -27,9 +28,11 @@ export function buildScene(ds: Dataset, spec: ChartSpec, measure: Measure): Scen
   else if (type === "histogram") {
     const bins = drawHistogram(c, P);
     if (bins) {
+      // Bin edges can be finer than the data (1.5 between whole numbers).
+      const edgeCol = { ...P.series[0].col, decimals: Math.max(P.series[0].col.decimals, stepDecimals(bins.step)) };
       table = {
         head: [`${P.series[0].name} (from)`, "to", "Count"],
-        rows: bins.counts.map((count, i) => [fmtFull(c, bins.edges[i], P.series[0].col), fmtFull(c, bins.edges[i + 1], P.series[0].col), String(count)]),
+        rows: bins.counts.map((count, i) => [fmtFull(c, bins.edges[i], edgeCol), fmtFull(c, bins.edges[i + 1], edgeCol), String(count)]),
       };
     }
   } else if (type === "heatmap") drawHeatmap(c, P);

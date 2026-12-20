@@ -47,7 +47,7 @@ export function detectDelimiter(text: string): string {
 }
 
 /** RFC 4180 style parser: quoted fields, doubled quotes and line breaks inside quotes. */
-export function parseDelimited(text: string, delimiter = detectDelimiter(text)): string[][] {
+export function parseDelimited(text: string, delimiter = detectDelimiter(text), tidy = true): string[][] {
   const src = text.replace(/^\uFEFF/, "");
   const rows: string[][] = [];
   let row: string[] = [];
@@ -86,7 +86,7 @@ export function parseDelimited(text: string, delimiter = detectDelimiter(text)):
     endCell();
     rows.push(row);
   }
-  return tidyGrid(rows);
+  return tidy ? tidyGrid(rows) : rows;
 }
 
 /** Drops empty rows and trailing empty columns, and pads every row to the same width. */
@@ -124,11 +124,16 @@ interface NumberParts {
 function splitNumber(raw: string): NumberParts | null {
   let s = raw.trim().replace(/[\u00a0\u202f\u2009]/g, " ");
   if (!s || s.length > 40) return null;
+  // Excel's Accounting format shows zero as "$ -" or "- €".
+  if (new RegExp(`^(?:[${CUR}]\\s*[-−–—]|[-−–—]\\s*[${CUR}])$`).test(s)) return { body: "0", negative: false, prefix: "", suffix: "", multiplier: 1 };
   let negative = false;
-  if (/^\(.+\)$/.test(s)) {
-    negative = true;
-    s = s.slice(1, -1).trim();
-  }
+  const takeParens = () => {
+    if (/^\(.+\)$/.test(s)) {
+      negative = !negative;
+      s = s.slice(1, -1).trim();
+    }
+  };
+  takeParens();
   const takeSign = () => {
     const m = /^[-−–+]\s*/.exec(s);
     if (m) {
@@ -146,12 +151,14 @@ function splitNumber(raw: string): NumberParts | null {
   if (m) {
     prefix = /^[A-Z]{3}$/.test(m[1]) ? `${m[1]} ` : m[1];
     s = s.slice(m[0].length);
+    takeParens();
   }
   takeSign();
   m = new RegExp(`\\s*(%|[${CUR}]|[A-Z]{3})$`).exec(s);
   if (m) {
     suffix = m[1] === "%" ? "%" : ` ${m[1]}`;
     s = s.slice(0, s.length - m[0].length);
+    takeParens();
   }
   m = /\s?(k|K|M|B|bn)$/.exec(s);
   if (m && /\d$/.test(s.slice(0, s.length - m[0].length))) {
@@ -323,6 +330,8 @@ export function detectHeader(cells: string[][]): boolean {
   // "Region | 2023 | 2024 | 2025": years in the header above numeric columns.
   const years = numeric.every((c) => /^(1[89]|20|21)\d{2}$/.test(c.trim()));
   if (years && numeric.length < filled.length) return true;
+  // A crosstab copied with its empty corner cell: "(blank) | 2023 | 2024" above a column of labels.
+  if (years && first[0].trim() === "" && cells.slice(1).some((r) => (r[0] ?? "").trim() !== "" && parseNumber(r[0], "dot") === null)) return true;
   if (years && numeric.length === filled.length && cells.length > 2) {
     const second = cells[1].filter((c) => c.trim() !== "");
     return second.some((c) => !/^(1[89]|20|21)\d{2}$/.test(c.trim()) && parseNumber(c, "dot") !== null) && numeric.length > 2;
@@ -352,11 +361,11 @@ function mostCommon(values: string[]): string {
   return n / values.length > 0.5 ? top : "";
 }
 
-function matches(filter: RowFilter, col: Column, row: number, style: "dot" | "comma"): boolean {
+function matches(filter: RowFilter, col: Column, row: number, style: "dot" | "comma", order: "dmy" | "mdy"): boolean {
   const raw = col.raw[row] ?? "";
   const text = raw.trim().toLowerCase();
   const needle = filter.value.trim().toLowerCase();
-  const want = col.type === "date" ? parseDate(filter.value, "mdy") : (parseNumber(filter.value, style)?.value ?? null);
+  const want = col.type === "date" ? parseDate(filter.value, order) : (parseNumber(filter.value, style)?.value ?? null);
   const have = col.type === "date" ? col.time[row] : col.num[row];
   switch (filter.op) {
     case "empty":
@@ -389,10 +398,12 @@ export function buildDataset(data: DataState): Dataset {
   const decimal = data.numberStyle === "auto" ? detectNumberStyle(body) : data.numberStyle;
 
   const columns: Column[] = [];
+  const orders: ("dmy" | "mdy")[] = [];
   for (let c = 0; c < width; c++) {
     const raw = body.map((r) => (r[c] ?? "").trim());
     const filled = raw.filter((v) => !isBlank(v));
     const order = detectDateOrder(filled);
+    orders.push(order);
     const parsed = raw.map((v) => (isBlank(v) ? null : parseNumber(v, decimal)));
     const time = raw.map((v) => (isBlank(v) ? null : parseDate(v, order)));
     const numCount = parsed.filter((p) => p !== null).length;
@@ -422,7 +433,7 @@ export function buildDataset(data: DataState): Dataset {
     const col = columns[f.col];
     if (!col) continue;
     if (f.value.trim() === "" && f.op !== "empty" && f.op !== "notEmpty") continue;
-    rows = rows.filter((r) => matches(f, col, r, decimal));
+    rows = rows.filter((r) => matches(f, col, r, decimal, orders[f.col]));
   }
   if (data.sort && columns[data.sort.col]) {
     const col = columns[data.sort.col];

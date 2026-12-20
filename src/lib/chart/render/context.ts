@@ -196,7 +196,7 @@ export function fmtTick(c: Ctx, v: number, scale: Scale, unit: Unit): string {
   const need = stepDecimals(scale.step);
   // A tick label must equal its gridline, so a fixed Decimals setting that would round it (0.5 to "1", 1.5M to "2M") is not used on the axis.
   const tickNf = nf.decimals !== "auto" && (compact || nf.decimals < need) ? { ...nf, decimals: "auto" as const } : nf;
-  return formatValue(v, tickNf, { decimals: need, compact, ...unit });
+  return formatValue(v, tickNf, { decimals: need, compact, step: scale.step, ...unit });
 }
 
 /** Data label: at most two decimals, shortened only when the format asks for it. */
@@ -206,6 +206,11 @@ export function fmtData(c: Ctx, v: number, col: Column | null, unit?: Unit): str
     compact: c.spec.number.compact === "on",
     ...(unit ?? unitOf(c, col)),
   });
+}
+
+/** Label for a value the user typed (a reference line): keeps the decimals they typed, even on whole-number data. */
+export function fmtTyped(c: Ctx, v: number, decimals: number, col: Column | null, unit: Unit): string {
+  return formatValue(v, c.spec.number, { decimals: Math.max(Math.min(2, col?.decimals ?? 0), Math.min(4, decimals)), compact: c.spec.number.compact === "on", ...unit });
 }
 
 /** Tooltip and table value: full precision, never shortened. */
@@ -414,7 +419,7 @@ export interface AnnotationMap {
   horizontal?: boolean;
   /** Pixel position of a value on the value axis, or null when it is off the axis. */
   value?: (v: number) => number | null;
-  fmtValue?: (v: number) => string;
+  fmtValue?: (v: number, decimals?: number) => string;
   /** Pixel centre and extent of a category (or a number on a numeric x axis). */
   xPos?: (key: string) => { c: number; lo: number; hi: number } | null;
   /** Pixel position of one data point. */
@@ -493,9 +498,10 @@ export function annotate(c: Ctx, m: AnnotationMap): AnnotationLayers {
       let pos: number | null = null;
       let text = a.label.trim();
       if (onValue) {
-        const v = toNumber(a.value, c.ds.decimal);
+        const typed = parseNumber(a.value, c.ds.decimal);
+        const v = typed ? typed.value : null;
         pos = v === null ? null : (m.value?.(v) ?? null);
-        if (v !== null && m.fmtValue) text = text ? `${text} ${m.fmtValue(v)}` : m.fmtValue(v);
+        if (typed && m.fmtValue) text = text ? `${text} ${m.fmtValue(typed.value, typed.decimals)}` : m.fmtValue(typed.value, typed.decimals);
       } else pos = m.xPos?.(a.value)?.c ?? null;
       if (pos === null) {
         if (a.value.trim()) skipped.push(a.label || a.value);

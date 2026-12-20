@@ -13,6 +13,8 @@ export interface FormatOptions {
   compact: boolean;
   prefix?: string;
   suffix?: string;
+  /** Axis ticks: the tick step, so a shortened label keeps the decimals the step needs. */
+  step?: number;
 }
 
 function trimZeros(s: string): string {
@@ -33,7 +35,10 @@ export function formatValue(v: number, nf: NumberFormat, opts: FormatOptions): s
   }
   let fixed: string;
   if (nf.decimals !== "auto") fixed = n.toFixed(nf.decimals);
-  else if (unit) fixed = trimZeros(n.toFixed(n >= 100 ? 0 : n >= 10 ? 1 : 2));
+  else if (unit) {
+    const need = opts.step ? stepDecimals((opts.step * n) / Math.abs(v)) : 0;
+    fixed = trimZeros(n.toFixed(Math.min(8, Math.max(n >= 100 ? 0 : n >= 10 ? 1 : 2, need))));
+  }
   else fixed = n.toFixed(Math.max(0, Math.min(8, opts.decimals)));
   const [whole, frac] = fixed.split(".");
   const grouped = T ? whole.replace(/\B(?=(\d{3})+(?!\d))/g, T) : whole;

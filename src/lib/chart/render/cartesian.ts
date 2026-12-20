@@ -10,6 +10,7 @@ import {
   curve,
   fmtData,
   fmtFull,
+  fmtTyped,
   frame,
   label,
   sharedUnit,
@@ -442,7 +443,7 @@ export function drawVertical(c: Ctx, input: Prepared): void {
     const notes = annotate(c, {
       plot,
       value: (v) => (v >= s0.min && v <= s0.max ? py(v, 0) : null),
-      fmtValue: (v) => fmtData(c, v, cols0[0] ?? null, unit0),
+      fmtValue: (v, d = 0) => fmtTyped(c, v, d, cols0[0] ?? null, unit0),
       xPos: (key) => {
         const i = findCategory(P, key);
         if (i < 0) return null;
@@ -630,7 +631,7 @@ export function drawHorizontal(c: Ctx, P: Prepared): void {
     plot,
     horizontal: true,
     value: (v) => (v >= scale.min && v <= scale.max ? px(v) : null),
-    fmtValue: (v) => fmtData(c, v, cols[0] ?? null, unit),
+    fmtValue: (v, d = 0) => fmtTyped(c, v, d, cols[0] ?? null, unit),
     xPos: (key) => {
       const i = findCategory(P, key);
       return i < 0 ? null : { c: cy(i), lo: plot.y + band * i, hi: plot.y + band * (i + 1) };

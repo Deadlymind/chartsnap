@@ -105,7 +105,8 @@ export function DataPanel({ data, ds, onData, onReplace, onDropColumn, onTranspo
     const text = e.clipboardData.getData("text/plain");
     if (!/[\t\n\r]/.test(text.trim())) return;
     e.preventDefault();
-    const block = parseDelimited(text, text.includes("\t") ? "\t" : detectDelimiter(text));
+    const delimiter = text.includes("\t") ? "\t" : detectDelimiter(text);
+    const block = parseDelimited(text, delimiter);
     if (block.length === 0) return;
     const empty = data.cells.every((row) => row.every((cell) => cell.trim() === ""));
     if (empty || (r === 0 && c === 0)) {
@@ -113,16 +114,20 @@ export function DataPanel({ data, ds, onData, onReplace, onDropColumn, onTranspo
       toast.success(`Pasted ${block.length} rows`);
       return;
     }
+    // Filling part of the grid keeps blank rows and cells, or everything below a gap moves up a row.
+    const fill = parseDelimited(text, delimiter, false);
+    while (fill.length > 0 && fill[fill.length - 1].every((cell) => cell === "")) fill.pop();
+    if (fill.length === 0) return;
     onData((d) => {
-      const rows = Math.min(MAX_ROWS + 1, Math.max(d.cells.length, r + block.length));
-      const cols = Math.min(MAX_COLS, Math.max(width, c + Math.max(...block.map((b) => b.length))));
+      const rows = Math.min(MAX_ROWS + 1, Math.max(d.cells.length, r + fill.length));
+      const cols = Math.min(MAX_COLS, Math.max(width, c + Math.max(...fill.map((b) => b.length))));
       const cells = Array.from({ length: rows }, (_, i) => Array.from({ length: cols }, (_, j) => d.cells[i]?.[j] ?? ""));
-      block.forEach((line, i) => line.forEach((value, j) => {
+      fill.forEach((line, i) => line.forEach((value, j) => {
         if (r + i < rows && c + j < cols) cells[r + i][c + j] = value;
       }));
       return { ...d, cells };
     });
-    toast.success(`Pasted ${block.length} × ${Math.max(...block.map((b) => b.length))} cells`);
+    toast.success(`Pasted ${fill.length} × ${Math.max(...fill.map((b) => b.length))} cells`);
   };
 
   const openFile = async (file: File | undefined) => {
