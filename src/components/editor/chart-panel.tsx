@@ -151,7 +151,7 @@ export function ChartPanel({ spec, ds, onSpec }: ChartPanelProps) {
               return (
                 <li key={col.index} className={cn("flex items-center gap-2 rounded-md border px-2 py-1.5", on ? "bg-background" : "border-transparent bg-muted/40")}>
                   <Checkbox id={`series-${col.index}`} checked={on} onCheckedChange={(v) => toggleSeries(col.index, v === true)} />
-                  <label htmlFor={`series-${col.index}`} className="min-w-0 flex-1 truncate text-[13px]">
+                  <label translate="no" htmlFor={`series-${col.index}`} className="min-w-0 flex-1 truncate text-[13px]">
                     {col.name}
                   </label>
                   {on && type === "combo" && (

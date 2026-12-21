@@ -83,14 +83,14 @@ export function ChartPreview({ scene, transparent }: { scene: Scene; transparent
           className="pointer-events-none absolute z-10 max-w-64 min-w-28 rounded-md bg-neutral-900 px-2.5 py-2 text-xs text-white shadow-lg ring-1 ring-white/10"
           style={{ left: flip ? undefined : tip.x + 14, right: flip ? hostWidth - tip.x + 14 : undefined, top: Math.max(4, tip.y + 12) }}
         >
-          <div className="mb-0.5 font-semibold">{hit.title}</div>
+          <div translate="no" className="mb-0.5 font-semibold">{hit.title}</div>
           {hit.rows.map((row, i) => (
             <div key={i} className="flex items-center justify-between gap-4">
               <span className="flex min-w-0 items-center gap-1.5 text-white/80">
                 {row.color && <span className="size-2 shrink-0 rounded-[2px]" style={{ background: row.color }} />}
-                <span className="truncate">{row.label}</span>
+                <span translate="no" className="truncate">{row.label}</span>
               </span>
-              <span className="font-medium tabular">{row.value}</span>
+              <span translate="no" className="font-medium tabular">{row.value}</span>
             </div>
           ))}
         </div>
@@ -112,7 +112,7 @@ export function DataTable({ scene }: { scene: Scene }) {
         <thead className="sticky top-0 bg-muted">
           <tr>
             {head.map((h, i) => (
-              <th key={i} scope="col" className={cn("border-b px-3 py-2 font-semibold whitespace-nowrap", i === 0 ? "text-left" : "text-right")}>
+              <th translate="no" key={i} scope="col" className={cn("border-b px-3 py-2 font-semibold whitespace-nowrap", i === 0 ? "text-left" : "text-right")}>
                 {h}
               </th>
             ))}
@@ -124,11 +124,11 @@ export function DataTable({ scene }: { scene: Scene }) {
               {row.map((cell, i) =>
                 i === 0 ? (
                   <th key={i} scope="row" className="border-b px-3 py-1.5 text-left font-medium">
-                    {cell}
+                    <bdi translate="no">{cell}</bdi>
                   </th>
                 ) : (
                   <td key={i} className="border-b px-3 py-1.5 text-right tabular">
-                    {cell}
+                    <bdi translate="no">{cell}</bdi>
                   </td>
                 ),
               )}
