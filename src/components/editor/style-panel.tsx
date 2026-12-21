@@ -1,5 +1,8 @@
 "use client";
 
+import { t } from "@/i18n";
+import { formatValue } from "@/lib/chart/format";
+
 import { useId } from "react";
 import { Check, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -37,6 +40,8 @@ const KIND_LABEL = { categorical: "Categorical: for separate series", sequential
 
 export function StylePanel({ spec, onSpec, detectedUnit }: StylePanelProps) {
   const id = useId();
+  const exampleNumber = (value: number, compact = false) =>
+    formatValue(value, { ...spec.number, decimals: "auto" }, { decimals: 0, compact });
   const setNumber = (patch: Partial<NumberFormat>) => onSpec({ number: { ...spec.number, ...patch } });
   const combo = spec.type === "combo" && spec.secondAxis;
   const hasAxes = spec.type !== "pie" && spec.type !== "donut" && spec.type !== "heatmap";
@@ -207,13 +212,15 @@ export function StylePanel({ spec, onSpec, detectedUnit }: StylePanelProps) {
             />
           </Field>
           <Field label="Prefix" htmlFor={`${id}-prefix`}>
-            <Input id={`${id}-prefix`} className="h-8 text-[13px]" value={spec.number.prefix} placeholder={detectedUnit.prefix ? `From data: ${detectedUnit.prefix.trim()}` : "$"} onChange={(e) => setNumber({ prefix: e.target.value })} />
+            <Input id={`${id}-prefix`} className="h-8 text-[13px]" value={spec.number.prefix} placeholder={detectedUnit.prefix ? t("From data: {unit}", { unit: detectedUnit.prefix.trim() }) : "$"} onChange={(e) => setNumber({ prefix: e.target.value })} />
           </Field>
           <Field label="Suffix" htmlFor={`${id}-suffix`}>
-            <Input id={`${id}-suffix`} className="h-8 text-[13px]" value={spec.number.suffix} placeholder={detectedUnit.suffix ? `From data: ${detectedUnit.suffix.trim()}` : "%"} onChange={(e) => setNumber({ suffix: e.target.value })} />
+            <Input id={`${id}-suffix`} className="h-8 text-[13px]" value={spec.number.suffix} placeholder={detectedUnit.suffix ? t("From data: {unit}", { unit: detectedUnit.suffix.trim() }) : "%"} onChange={(e) => setNumber({ suffix: e.target.value })} />
           </Field>
         </div>
-        <Field label="Shorten large numbers" hint="1,200,000 becomes 1.2M. Automatic shortens axis labels from 10,000 and keeps data labels in full.">
+        <Field label="Shorten large numbers" hint={t("{full} becomes {short}. Automatic shortens axis labels from {threshold} and keeps data labels in full.", {
+          full: exampleNumber(1200000), short: exampleNumber(1200000, true), threshold: exampleNumber(10000),
+        })}>
           <Segments
             label="Shorten large numbers"
             value={spec.number.compact}

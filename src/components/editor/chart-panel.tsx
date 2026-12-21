@@ -1,5 +1,7 @@
 "use client";
 
+import { t } from "@/i18n";
+
 import {
   ChartArea,
   ChartBar,
@@ -52,7 +54,7 @@ export function ChartPanel({ spec, ds, onSpec }: ChartPanelProps) {
   const chosen = spec.series.filter((i) => candidates.some((c) => c.index === i));
   const colors = seriesColors(spec.palette, chosen.length, spec.theme);
   const colorOf = (col: number) => spec.colors[col] || colors[Math.max(0, chosen.indexOf(col))] || colors[0];
-  const columnOptions = ds.columns.map((c) => ({ value: String(c.index), label: c.name }));
+  const columnOptions = ds.columns.map((c) => ({ value: String(c.index), label: c.name, literal: true }));
   const xCol = spec.x !== null ? ds.columns[spec.x] : null;
   const lineSet = new Set(spec.lineSeries);
   const effectiveLines = type === "combo" && chosen.length > 1 && !chosen.some((i) => lineSet.has(i)) ? new Set([chosen[chosen.length - 1]]) : lineSet;
@@ -111,7 +113,7 @@ export function ChartPanel({ spec, ds, onSpec }: ChartPanelProps) {
                 title={t.hint}
                 onClick={() => setType(t.id)}
                 className={cn(
-                  "flex flex-col items-center gap-1 rounded-lg border px-1 py-2 text-[11px] font-medium outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50",
+                  "flex min-w-0 flex-col items-center gap-1 rounded-lg [overflow-wrap:anywhere] border px-1 py-2 text-[11px] font-medium outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50",
                   active ? "border-brand bg-brand-soft text-foreground" : "border-border text-muted-foreground hover:bg-muted hover:text-foreground",
                 )}
               >
@@ -157,7 +159,7 @@ export function ChartPanel({ spec, ds, onSpec }: ChartPanelProps) {
                   {on && type === "combo" && (
                     <div className="w-24 shrink-0">
                       <Segments
-                        label={`Draw ${col.name} as`}
+                        label={t("Draw {column} as", { column: col.name })}
                         value={asLine ? "line" : "bar"}
                         options={[
                           { value: "bar", label: "Bar" },
@@ -171,10 +173,10 @@ export function ChartPanel({ spec, ds, onSpec }: ChartPanelProps) {
                     </div>
                   )}
                   {on && !single && type !== "heatmap" && (
-                    <ColorWell label={`Colour of ${col.name}`} value={colorOf(col.index)} onChange={(v) => onSpec({ colors: { ...spec.colors, [col.index]: v } })} />
+                    <ColorWell label={t("Colour of {column}", { column: col.name })} value={colorOf(col.index)} onChange={(v) => onSpec({ colors: { ...spec.colors, [col.index]: v } })} />
                   )}
                   {on && type === "histogram" && (
-                    <ColorWell label={`Colour of ${col.name}`} value={colorOf(col.index)} onChange={(v) => onSpec({ colors: { ...spec.colors, [col.index]: v } })} />
+                    <ColorWell label={t("Colour of {column}", { column: col.name })} value={colorOf(col.index)} onChange={(v) => onSpec({ colors: { ...spec.colors, [col.index]: v } })} />
                   )}
                 </li>
               );
@@ -187,7 +189,7 @@ export function ChartPanel({ spec, ds, onSpec }: ChartPanelProps) {
             <Pick
               label="Bubble size column"
               value={spec.size === null ? "none" : String(spec.size)}
-              options={[{ value: "none", label: "Same size" }, ...numeric.map((c) => ({ value: String(c.index), label: c.name }))]}
+              options={[{ value: "none", label: "Same size" }, ...numeric.map((c) => ({ value: String(c.index), label: c.name, literal: true }))]}
               onChange={(v) => onSpec({ size: v === "none" ? null : Number(v) })}
             />
           </Field>

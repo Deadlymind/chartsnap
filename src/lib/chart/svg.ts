@@ -50,6 +50,7 @@ export const estimateWidth: Measure = (text, size, weight = 400) => {
     else if ("mwMW@%".includes(ch)) w += 0.86;
     else if (ch >= "0" && ch <= "9") w += 0.56;
     else if (ch >= "A" && ch <= "Z") w += 0.66;
+    else if (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(ch)) w += 1;
     else w += 0.53;
   }
   return w * size * (weight >= 600 ? 1.05 : 1);
@@ -73,12 +74,28 @@ export function createMeasure(family: string): Measure {
   };
 }
 
-/** Greedy word wrap. Long single words are kept whole. */
+const characters = (s: string) => typeof Intl.Segmenter === "function"
+  ? Array.from(new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(s), (part) => part.segment)
+  : Array.from(s);
+
+/** Greedy word wrap. Break unspaced text when it cannot fit on a line. */
 export function wrapText(text: string, maxWidth: number, size: number, weight: number, measure: Measure, maxLines = 3): string[] {
   const lines: string[] = [];
   for (const para of text.split(/\n/)) {
     let line = "";
     for (const word of para.trim().split(/\s+/).filter(Boolean)) {
+      if (measure(word, size, weight) > maxWidth && /[^\x00-\x7f]/.test(word)) {
+        if (line) lines.push(line);
+        line = "";
+        for (const ch of characters(word)) {
+          if (line && measure(line + ch, size, weight) > maxWidth) {
+            lines.push(line);
+            line = "";
+          }
+          line += ch;
+        }
+        continue;
+      }
       const next = line ? `${line} ${word}` : word;
       if (line && measure(next, size, weight) > maxWidth) {
         lines.push(line);
@@ -98,7 +115,13 @@ export function wrapText(text: string, maxWidth: number, size: number, weight: n
 /** Shortens text with an ellipsis so it fits. */
 export function truncate(text: string, maxWidth: number, size: number, weight: number, measure: Measure): string {
   if (measure(text, size, weight) <= maxWidth) return text;
-  let s = text.replace(/\s*…$/, "");
-  while (s.length > 1 && measure(`${s}…`, size, weight) > maxWidth) s = s.slice(0, -1);
-  return `${s.trimEnd()}…`;
+  const parts = characters(text.replace(/\s*…$/, ""));
+  let low = 1;
+  let high = parts.length;
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2);
+    if (measure(parts.slice(0, mid).join("") + "…", size, weight) <= maxWidth) low = mid;
+    else high = mid - 1;
+  }
+  return parts.slice(0, low).join("").trimEnd() + "…";
 }

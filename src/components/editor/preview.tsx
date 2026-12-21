@@ -1,5 +1,8 @@
 "use client";
 
+import { t } from "@/i18n";
+import { rowCount } from "@/lib/chart/presentation";
+
 import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { Info } from "lucide-react";
 import { svgInteractive } from "@/lib/chart/export";
@@ -52,10 +55,11 @@ export function ChartPreview({ scene, transparent }: { scene: Scene; transparent
 
   return (
     <div
+      translate="no"
       ref={hostRef}
       tabIndex={0}
       role="group"
-      aria-label={`${scene.summary} Use the arrow keys to read each value, or open the data table.`}
+      aria-label={`${scene.summary} ${t("Use the arrow keys to read each value, or open the data table.")}`}
       onPointerMove={onPointerMove}
       onPointerLeave={() => setTip(null)}
       onKeyDown={onKeyDown}
@@ -108,7 +112,7 @@ export function DataTable({ scene }: { scene: Scene }) {
   return (
     <div className="max-h-[70dvh] overflow-auto rounded-lg border bg-background">
       <table className="w-full border-collapse text-sm">
-        <caption className="border-b bg-muted/40 px-3 py-2 text-left text-xs text-muted-foreground">{scene.summary}</caption>
+        <caption translate="no" className="border-b bg-muted/40 px-3 py-2 text-left text-xs text-muted-foreground">{scene.summary}</caption>
         <thead className="sticky top-0 bg-muted">
           <tr>
             {head.map((h, i) => (
@@ -136,7 +140,7 @@ export function DataTable({ scene }: { scene: Scene }) {
           ))}
         </tbody>
       </table>
-      {rows.length > 1000 && <p className="px-3 py-2 text-xs text-muted-foreground">Showing the first 1,000 of {rows.length.toLocaleString("en-US")} rows. Download the CSV for all of them.</p>}
+      {rows.length > 1000 && <p className="px-3 py-2 text-xs text-muted-foreground">{t("Showing the first 1,000 of {rows}. Download the CSV for all of them.", { rows: rowCount(rows.length) })}</p>}
     </div>
   );
 }
@@ -146,7 +150,7 @@ export function Warnings({ items }: { items: string[] }) {
   return (
     <ul className="space-y-1.5" aria-label="Notes about this chart">
       {items.map((w) => (
-        <li key={w} className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-900 dark:text-amber-200">
+        <li translate="no" key={w} className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-900 dark:text-amber-200">
           <Info className="mt-px size-3.5 shrink-0" />
           {w}
         </li>

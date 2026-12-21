@@ -1,3 +1,4 @@
+import { t } from "@/i18n";
 import { formatValue, stepDecimals, type Scale } from "../format";
 import { parseNumber } from "../parse";
 import { seriesColors } from "../palettes";
@@ -107,13 +108,18 @@ export interface LabelOptions {
 
 /** A text node. `y` is the baseline. */
 export function label(c: Ctx, text: string, x: number, y: number, o: LabelOptions = {}): SvgNode {
+  // SVG start/end anchors are logical. Preserve the chart's physical alignment.
+  const rightToLeft = /^[^\p{L}]*[\p{Script=Arabic}\p{Script=Hebrew}]/u.test(text);
+  const anchor = !rightToLeft || o.anchor === "middle" ? o.anchor : o.anchor === "end" ? "start" : "end";
   return textEl(text, {
+    direction: rightToLeft ? "rtl" : "ltr",
+    "unicode-bidi": "isolate",
     x,
     y,
     "font-size": o.size ?? c.fs,
     "font-weight": o.weight && o.weight !== 400 ? o.weight : undefined,
     fill: o.fill ?? c.ink.ink2,
-    "text-anchor": o.anchor && o.anchor !== "start" ? o.anchor : undefined,
+    "text-anchor": anchor && anchor !== "start" ? anchor : undefined,
     transform: o.rotate ? `rotate(${o.rotate} ${Math.round(x * 100) / 100} ${Math.round(y * 100) / 100})` : undefined,
   });
 }
@@ -155,8 +161,8 @@ export function prepare(c: Ctx, sortable: boolean): Prepared {
   const colors = seriesColors(spec.palette, cols.length, spec.theme);
   return {
     xCol,
-    xName: xCol ? xCol.name : "Row",
-    categories: rows.map((r) => (xCol ? xCol.raw[r] || "(blank)" : String(r + 1))),
+    xName: xCol ? xCol.name : t("Row"),
+    categories: rows.map((r) => (xCol ? xCol.raw[r] || t("(blank)") : String(r + 1))),
     xNum: rows.map((r) => (xCol ? (xCol.type === "date" ? xCol.time[r] : xCol.type === "number" ? xCol.num[r] : null) : r + 1)),
     xKind: xCol ? xCol.type : "index",
     series: cols.map((col, i) => ({
@@ -342,7 +348,7 @@ export function emptyState(c: Ctx, message: string): void {
   c.out.push(
     el("rect", { x: plot.x, y: plot.y, width: plot.w, height: plot.h, rx: c.base * 0.6, fill: "none", stroke: c.ink.grid, "stroke-width": c.hair, "stroke-dasharray": `${c.base * 0.5} ${c.base * 0.4}` }),
   );
-  const lines = wrapText(message, plot.w * 0.8, c.base * 1.05, 400, c.measure, 3);
+  const lines = wrapText(t(message), plot.w * 0.8, c.base * 1.05, 400, c.measure, 3);
   lines.forEach((line, i) =>
     c.out.push(label(c, line, plot.x + plot.w / 2, plot.y + plot.h / 2 + (i - (lines.length - 1) / 2) * c.base * 1.5, { size: c.base * 1.05, anchor: "middle" })),
   );
@@ -526,13 +532,13 @@ export function annotate(c: Ctx, m: AnnotationMap): AnnotationLayers {
         }
       }
       if (lo === null || hi === null) {
-        if (a.from.trim() || a.to.trim()) skipped.push(a.label || `${a.from} to ${a.to}`);
+        if (a.from.trim() || a.to.trim()) skipped.push(a.label || t("{from} to {to}", { from: a.from, to: a.to }));
         continue;
       }
       band(lo, hi, along, a.label.trim());
     }
   }
-  if (skipped.length > 0) c.warnings.push(`Annotation not shown because its position is not on the chart: ${skipped.join(", ")}.`);
+  if (skipped.length > 0) c.warnings.push(t("Annotation not shown because its position is not on the chart: {labels}.", { labels: skipped.join(", ") }));
   return layers;
 }
 

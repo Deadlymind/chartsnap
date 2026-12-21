@@ -1,3 +1,4 @@
+import { SAMPLES, sampleDoc } from "./samples";
 import { defaultSpec, emptyData, uid, type ChartDoc } from "./types";
 
 const SAVED_KEY = "chartsnap:charts:v1";
@@ -15,9 +16,26 @@ export function normalizeDoc(raw: unknown): ChartDoc | null {
   spec.series = Array.isArray(spec.series) ? spec.series : [];
   spec.lineSeries = Array.isArray(spec.lineSeries) ? spec.lineSeries : [];
   spec.colors = spec.colors && typeof spec.colors === "object" ? spec.colors : {};
+  // Only adopt untouched legacy examples. Existing custom documents carry no provenance.
+  if (doc.seededName === undefined && !doc.data.seeded && !spec.seeded) {
+    const sample = SAMPLES.find((s) => s.name === doc.name && s.spec.title === spec.title);
+    if (sample) {
+      const original = sampleDoc(sample);
+      const oldData = { ...original.data, seeded: undefined };
+      const oldSpec = {
+        ...original.spec, seeded: undefined, series: sample.id === "quarters" ? [1, 2] : original.spec.series,
+        annotations: sample.spec.annotations ?? [],
+      };
+      if (JSON.stringify(doc.data) === JSON.stringify(oldData) && JSON.stringify(spec) === JSON.stringify(oldSpec)) {
+        return { ...original, id: doc.id ?? original.id, updatedAt: doc.updatedAt ?? original.updatedAt };
+      }
+    }
+  }
   return {
     id: typeof doc.id === "string" ? doc.id : uid(),
     name: typeof doc.name === "string" ? doc.name : "Untitled chart",
+    seededName: doc.seededName === true || typeof doc.name !== "string",
+    copies: doc.copies,
     updatedAt: typeof doc.updatedAt === "number" ? doc.updatedAt : Date.now(),
     data: { ...emptyData(), ...doc.data, cells: doc.data.cells.map((r) => (Array.isArray(r) ? r.map((c) => String(c ?? "")) : [])) },
     spec,

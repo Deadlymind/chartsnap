@@ -1,3 +1,4 @@
+import { locale, rtl, t } from "@/i18n";
 import type { Scene } from "./render";
 import { serialize } from "./svg";
 
@@ -26,16 +27,16 @@ export async function pngBlob(scene: Scene, scale: number): Promise<Blob> {
     img.decoding = "async";
     await new Promise<void>((resolve, reject) => {
       img.onload = () => resolve();
-      img.onerror = () => reject(new Error("The chart could not be drawn as an image."));
+      img.onerror = () => reject(new Error(t("The chart could not be drawn as an image.")));
       img.src = url;
     });
     const canvas = document.createElement("canvas");
     canvas.width = Math.round(scene.width * scale);
     canvas.height = Math.round(scene.height * scale);
     const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("This browser cannot draw the image.");
+    if (!ctx) throw new Error(t("This browser cannot draw the image."));
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    return await new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("The image is too large for this browser."))), "image/png"));
+    return await new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error(t("The image is too large for this browser.")))), "image/png"));
   } finally {
     URL.revokeObjectURL(url);
   }
@@ -47,12 +48,12 @@ const TOOLTIP_SCRIPT = `(function(){var f=document.currentScript.parentNode,s=f.
 export function embedSnippet(scene: Scene): string {
   const svg = svgInteractive(scene).replace("<svg ", '<svg style="display:block;width:100%;height:auto" ');
   const hits = JSON.stringify(scene.hits.map((h) => ({ title: h.title, rows: h.rows }))).replace(/</g, "\\u003c");
-  return `<figure class="chartsnap-embed" style="position:relative;margin:0 auto;max-width:${scene.width}px">\n${svg}\n<script type="application/json">${hits}</script>\n<script>${TOOLTIP_SCRIPT}</script>\n</figure>`;
+  return `<figure class="chartsnap-embed" lang="${locale()}" dir="${rtl() ? "rtl" : "ltr"}" style="position:relative;margin:0 auto;max-width:${scene.width}px">\n${svg}\n<script type="application/json">${hits}</script>\n<script>${TOOLTIP_SCRIPT}</script>\n</figure>`;
 }
 
 export function embedPage(scene: Scene, title: string): string {
   const safe = title.replace(/&/g, "&amp;").replace(/</g, "&lt;");
-  return `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>${safe}</title>\n</head>\n<body style="margin:24px;background:#ffffff">\n${embedSnippet(scene)}\n</body>\n</html>\n`;
+  return `<!doctype html>\n<html lang="${locale()}" dir="${rtl() ? "rtl" : "ltr"}">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>${safe}</title>\n</head>\n<body style="margin:24px;background:#ffffff">\n${embedSnippet(scene)}\n</body>\n</html>\n`;
 }
 
 export function downloadBlob(blob: Blob, filename: string): void {
@@ -72,8 +73,8 @@ export function slugify(name: string): string {
   return (
     name
       .toLowerCase()
-      .normalize("NFKD")
-      .replace(/[^a-z0-9]+/g, "-")
+      .normalize("NFC")
+      .replace(/[^\p{L}\p{M}\p{N}]+/gu, "-")
       .replace(/^-+|-+$/g, "")
       .slice(0, 60) || "chart"
   );

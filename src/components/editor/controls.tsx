@@ -1,5 +1,7 @@
 "use client";
 
+import { rtl, t } from "@/i18n";
+
 import { useId, type ReactNode } from "react";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -35,6 +37,7 @@ export function Field({ label, hint, htmlFor, children, className }: { label: st
 export interface Option<T extends string> {
   value: T;
   label: string;
+  literal?: boolean;
 }
 
 /** A compact select. `label` names it for screen readers when there is no visible label. */
@@ -54,14 +57,14 @@ export function Pick<T extends string>({
   disabled?: boolean;
 }) {
   return (
-    <Select value={value} onValueChange={(v) => onChange(v as T)} disabled={disabled}>
+    <Select dir={rtl() ? "rtl" : "ltr"} value={value} onValueChange={(v) => onChange(v as T)} disabled={disabled}>
       <SelectTrigger size="sm" aria-label={label} className={cn("w-full min-w-0", className)}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
         {options.map((o) => (
           <SelectItem key={o.value} value={o.value}>
-            {o.label}
+            <span translate="no" dir="auto">{o.literal ? o.label : t(o.label)}</span>
           </SelectItem>
         ))}
       </SelectContent>
@@ -83,7 +86,7 @@ export function Segments<T extends string>({ value, onChange, options, label }: 
       className="w-full"
     >
       {options.map((o) => (
-        <ToggleGroupItem key={o.value} value={o.value} className="flex-1 px-2 text-xs data-[state=on]:bg-brand-soft data-[state=on]:text-foreground">
+        <ToggleGroupItem key={o.value} value={o.value} className="h-auto min-h-8 min-w-0 flex-1 whitespace-normal [overflow-wrap:anywhere] px-2 text-xs data-[state=on]:bg-brand-soft data-[state=on]:text-foreground">
           {o.label}
         </ToggleGroupItem>
       ))}

@@ -1,3 +1,4 @@
+import { t } from "@/i18n";
 import { parseDelimited } from "./parse";
 
 export interface LoadedSheet {
@@ -14,21 +15,27 @@ export const ACCEPT = ".csv,.tsv,.tab,.txt,.xlsx,.xlsm,.xls,.ods";
  * The spreadsheet reader is loaded only when one is opened.
  */
 export async function readDataFile(file: File): Promise<LoadedSheet[]> {
-  if (file.size > MAX_FILE_BYTES) throw new Error("That file is larger than 25 MB.");
+  if (file.size > MAX_FILE_BYTES) throw new Error(t("That file is larger than 25 MB."));
   const ext = file.name.toLowerCase().split(".").pop() ?? "";
   if (["xlsx", "xlsm", "xls", "ods"].includes(ext)) {
     const XLSX = await import("xlsx");
-    const book = XLSX.read(await file.arrayBuffer(), { dateNF: "yyyy-mm-dd" });
+    const buffer = await file.arrayBuffer();
+    let book;
+    try {
+      book = XLSX.read(buffer, { dateNF: "yyyy-mm-dd" });
+    } catch {
+      throw new Error(t("That file could not be read."));
+    }
     const sheets = book.SheetNames.map((name) => {
       const grid = XLSX.utils.sheet_to_json<unknown[]>(book.Sheets[name], { header: 1, raw: false, defval: "", blankrows: false });
       return { name, rows: grid.map((row) => row.map((cell) => (cell === null || cell === undefined ? "" : String(cell).trim()))) };
     }).filter((s) => s.rows.some((r) => r.some((c) => c !== "")));
-    if (sheets.length === 0) throw new Error("That workbook has no data in it.");
+    if (sheets.length === 0) throw new Error(t("That workbook has no data in it."));
     return sheets;
   }
   const text = await file.text();
-  if (text.includes("\u0000")) throw new Error("That does not look like a text or spreadsheet file.");
+  if (text.includes("\u0000")) throw new Error(t("That does not look like a text or spreadsheet file."));
   const rows = parseDelimited(text);
-  if (rows.length === 0) throw new Error("That file is empty.");
+  if (rows.length === 0) throw new Error(t("That file is empty."));
   return [{ name: file.name, rows }];
 }

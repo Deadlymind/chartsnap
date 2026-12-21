@@ -1,3 +1,4 @@
+import { locale, t } from "@/i18n";
 import { formatValue, niceScale, niceStep, stepDecimals, type Scale } from "../format";
 import { heatStops, inkOn, rampColor, seriesColors } from "../palettes";
 import { parseNumber } from "../parse";
@@ -38,15 +39,15 @@ export function drawPie(c: Ctx, P: Prepared): void {
   const donut = spec.type === "donut";
 
   let slices = P.categories.map((name, i) => ({ name, value: series.values[i] ?? 0 })).filter((s) => s.value > 0);
-  if (slices.length < P.categories.length) c.warnings.push("Pie charts only show positive values: empty, zero and negative rows were left out.");
-  if (P.series.length > 1) c.warnings.push(`A pie shows one column. Using "${series.name}".`);
+  if (slices.length < P.categories.length) c.warnings.push(t("Pie charts only show positive values: empty, zero and negative rows were left out."));
+  if (P.series.length > 1) c.warnings.push(t('A pie shows one column. Using "{name}".', { name: series.name }));
   let hasOther = false;
   if (slices.length > 9) {
     const keep = new Set([...slices].sort((a, b) => b.value - a.value).slice(0, 8));
     const rest = slices.filter((s) => !keep.has(s));
-    slices = [...slices.filter((s) => keep.has(s)), { name: "Other", value: rest.reduce((sum, s) => sum + s.value, 0) }];
+    slices = [...slices.filter((s) => keep.has(s)), { name: t("Other"), value: rest.reduce((sum, s) => sum + s.value, 0) }];
     hasOther = true;
-    c.warnings.push(`The ${rest.length} smallest slices were combined into "Other". A bar chart shows many categories more clearly.`);
+    c.warnings.push(t('The {count} smallest slices were combined into "Other". A bar chart shows many categories more clearly.', { count: rest.length }));
   }
   const total = slices.reduce((sum, s) => sum + s.value, 0);
   const palette = seriesColors(spec.palette, slices.length, spec.theme);
@@ -85,7 +86,7 @@ export function drawPie(c: Ctx, P: Prepared): void {
       title: s.name,
       rows: [
         { label: series.name, value: fmtFull(c, s.value, series.col), color: colors[i] },
-        { label: "Share", value: pctTexts[i] },
+        { label: t("Share"), value: pctTexts[i] },
       ],
     });
     if (slices.length === 1) {
@@ -144,7 +145,7 @@ export function drawPie(c: Ctx, P: Prepared): void {
     const w = c.measure(text, size, 700);
     if (w > inner * 1.55) size *= (inner * 1.55) / w;
     labels.push(label(c, text, cx, cy + size * 0.2, { anchor: "middle", size, weight: 700, fill: c.ink.ink }));
-    labels.push(label(c, "Total", cx, cy + size * 0.2 + fs * 1.35, { anchor: "middle" }));
+    labels.push(label(c, t("Total"), cx, cy + size * 0.2 + fs * 1.35, { anchor: "middle" }));
   }
 
   const notes = annotate(c, { plot });
@@ -158,6 +159,11 @@ function dateTicks(min: number, max: number, count: number): { ticks: number[]; 
   const span = max - min;
   const gap = span / count;
   const text = (t: number) => {
+    if (locale() !== "en") return new Date(t).toLocaleString(locale(), {
+      timeZone: "UTC", year: "numeric", month: gap < 366 * day ? "short" : undefined,
+      day: gap < 31 * day ? "numeric" : undefined, hour: gap < day ? "2-digit" : undefined,
+      minute: gap < day ? "2-digit" : undefined,
+    });
     const iso = new Date(t).toISOString();
     return gap >= 366 * day ? iso.slice(0, 4) : gap >= 31 * day ? iso.slice(0, 7) : gap >= day ? iso.slice(0, 10) : iso.slice(0, 16).replace("T", " ");
   };
@@ -172,12 +178,12 @@ export function drawScatter(c: Ctx, P: Prepared): void {
   const isDate = P.xKind === "date";
   let xs = P.xNum;
   if (P.xKind === "text") {
-    c.warnings.push(`"${P.xName}" is text, so points are spread by row order. Choose a number column for X.`);
+    c.warnings.push(t('"{name}" is text, so points are spread by row order. Choose a number column for X.', { name: P.xName }));
     xs = xs.map((_, i) => i + 1);
   }
   const sizeCol: Column | null = bubble && spec.size !== null ? (ds.columns[spec.size] ?? null) : null;
   const labelCol: Column | null = spec.label !== null ? (ds.columns[spec.label] ?? null) : null;
-  if (bubble && !sizeCol) c.warnings.push("Choose a size column to scale the bubbles.");
+  if (bubble && !sizeCol) c.warnings.push(t("Choose a size column to scale the bubbles."));
 
   interface Dot {
     s: number;
@@ -200,7 +206,7 @@ export function drawScatter(c: Ctx, P: Prepared): void {
   const fr = frame(c, { items: P.series.map((s) => ({ label: s.name, color: s.color, shape: "dot" as const })), pos: legendPos });
   const plot: Rect = { ...fr.plot };
   if (dots.length === 0) {
-    c.warnings.push("No rows have both an X and a Y number.");
+    c.warnings.push(t("No rows have both an X and a Y number."));
     c.out.push(el("g", {}, fr.nodes));
     return;
   }
@@ -275,7 +281,7 @@ export function drawScatter(c: Ctx, P: Prepared): void {
 
   const ordered = [...dots].sort((a, b) => radius(b) - radius(a));
   const showNames = !!labelCol && (spec.labels === "on" || (spec.labels === "auto" && dots.length <= 14));
-  const xText = (v: number) => (isDate ? new Date(v).toISOString().slice(0, 10) : P.xCol ? fmtFull(c, v, P.xCol, xUnit) : String(v));
+  const xText = (v: number) => (isDate ? (locale() === "en" ? new Date(v).toISOString().slice(0, 10) : new Date(v).toLocaleDateString(locale(), { timeZone: "UTC" })) : P.xCol ? fmtFull(c, v, P.xCol, xUnit) : String(v));
   for (const d of ordered) {
     const series = P.series[d.s];
     const x = px(d.x);
@@ -347,7 +353,7 @@ export function drawHistogram(c: Ctx, P: Prepared): Bins | null {
   const fs = c.fs;
   const series = P.series[0];
   const values = series.values.filter((v): v is number => v !== null);
-  if (P.series.length > 1) c.warnings.push(`A histogram shows one column. Using "${series.name}".`);
+  if (P.series.length > 1) c.warnings.push(t('A histogram shows one column. Using "{name}".', { name: series.name }));
   const fr = frame(c, { items: [{ label: series.name, color: series.color, shape: "square" }], pos: spec.legend === "auto" ? "none" : spec.legend });
   const plot: Rect = { ...fr.plot };
   if (values.length === 0) {
@@ -363,7 +369,7 @@ export function drawHistogram(c: Ctx, P: Prepared): Bins | null {
   const edgeNf = nf.decimals !== "auto" && (nf.compact === "on" || nf.decimals < edgeNeed) ? { ...nf, decimals: "auto" as const } : nf;
   const edgeText = (v: number) => formatValue(v, edgeNf, { decimals: edgeNeed, compact: nf.compact === "on", ...unit });
 
-  const yTitle = spec.yTitle.trim() || "Count";
+  const yTitle = spec.yTitle.trim() || t("Count");
   const xTitle = spec.xTitle.trim() || series.name;
   const labelBars = spec.labels === "on" || (spec.labels === "auto" && k <= 14);
   const yScale = niceScale(0, Math.max(...bins.counts), clamp(Math.round((plot.h - fs * 5) / (c.base * 3.4)), 2, 8));
@@ -423,8 +429,8 @@ export function drawHistogram(c: Ctx, P: Prepared): Bins | null {
     }
     const last = i === k - 1;
     const hit = addHit(c, {
-      title: `${edgeText(bins.edges[i])} to ${last ? "" : "under "}${edgeText(bins.edges[i + 1])}`,
-      rows: [{ label: "Count", value: String(count), color: series.color }],
+      title: t(last ? "{from} to {to}" : "{from} to under {to}", { from: edgeText(bins.edges[i]), to: edgeText(bins.edges[i + 1]) }),
+      rows: [{ label: t("Count"), value: String(count), color: series.color }],
       guide: { x: a, y: plot.y, w: b - a, h: plot.h },
     });
     targets.push(el("rect", { x: a, y: plot.y, width: b - a, height: plot.h, fill: "#000000", "fill-opacity": 0, "data-h": hit, "data-hit": 1 }));

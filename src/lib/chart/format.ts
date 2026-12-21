@@ -1,3 +1,4 @@
+import { locale } from "@/i18n";
 import type { NumberFormat, Separators } from "./types";
 
 const SEPARATORS: Record<Separators, [string, string]> = {
@@ -21,6 +22,24 @@ function trimZeros(s: string): string {
   return s.includes(".") ? s.replace(/0+$/, "").replace(/\.$/, "") : s;
 }
 
+// Read the local compact scale (including lakh and ten-thousand units), but
+// leave separators, digit precision and currency under the chart's control.
+const compactFormats = new Map<string, Intl.NumberFormat>();
+function localizedCompact(value: number, lang: string): [number, string] {
+  let format = compactFormats.get(lang);
+  if (!format) {
+    format = new Intl.NumberFormat(lang, {
+      notation: "compact", maximumSignificantDigits: 15, numberingSystem: "latn", useGrouping: false,
+    });
+    compactFormats.set(lang, format);
+  }
+  const parts = format.formatToParts(value);
+  if (!parts.some((p) => p.type === "compact")) return [value, ""];
+  const amount = parts.filter((p) => p.type === "integer" || p.type === "fraction").map((p) => p.value).join(".");
+  const suffix = parts.filter((p) => p.type === "compact" || p.type === "literal").map((p) => p.value).join("");
+  return [Number(amount), suffix];
+}
+
 /** Formats a number for a chart: grouping, decimal mark, prefix/suffix and optional 1.2k shortening. */
 export function formatValue(v: number, nf: NumberFormat, opts: FormatOptions): string {
   if (!Number.isFinite(v)) return "";
@@ -28,7 +47,8 @@ export function formatValue(v: number, nf: NumberFormat, opts: FormatOptions): s
   let n = Math.abs(v);
   let unit = "";
   if (opts.compact) {
-    if (n >= 1e12) [n, unit] = [n / 1e12, "T"];
+    if (n >= 1e3 && locale() !== "en") [n, unit] = localizedCompact(n, locale());
+    else if (n >= 1e12) [n, unit] = [n / 1e12, "T"];
     else if (n >= 1e9) [n, unit] = [n / 1e9, "B"];
     else if (n >= 1e6) [n, unit] = [n / 1e6, "M"];
     else if (n >= 1e3) [n, unit] = [n / 1e3, "k"];

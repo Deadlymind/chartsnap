@@ -1,5 +1,8 @@
 "use client";
 
+import { locale, t } from "@/i18n";
+import { columnCount, rowCount, sampleText } from "@/lib/chart/presentation";
+
 import { useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
 import { ArrowLeftRight, ClipboardPaste, Eraser, FileSpreadsheet, Filter, Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
@@ -57,7 +60,7 @@ export function DataPanel({ data, ds, onData, onReplace, onDropColumn, onTranspo
   const width = Math.max(1, ...data.cells.map((r) => r.length));
   const bodyStart = data.hasHeader ? 1 : 0;
   const visible = showAll ? data.cells.length : Math.min(data.cells.length, ROW_PAGE + bodyStart);
-  const columnOptions: Option<string>[] = ds.columns.map((c) => ({ value: String(c.index), label: c.name }));
+  const columnOptions: Option<string>[] = ds.columns.map((c) => ({ value: String(c.index), label: c.name, literal: true }));
 
   const setCell = (r: number, c: number, value: string) =>
     onData((d) => {
@@ -65,7 +68,12 @@ export function DataPanel({ data, ds, onData, onReplace, onDropColumn, onTranspo
       const row = Array.from({ length: Math.max(width, c + 1) }, (_, i) => cells[r]?.[i] ?? "");
       row[c] = value;
       cells[r] = row;
-      return { ...d, cells };
+      const seeded = d.seeded?.slice();
+      if (seeded?.[r]) {
+        seeded[r] = seeded[r].slice();
+        seeded[r][c] = false;
+      }
+      return { ...d, cells, seeded };
     });
 
   const focusCell = (r: number, c: number) => {
@@ -83,7 +91,7 @@ export function DataPanel({ data, ds, onData, onReplace, onDropColumn, onTranspo
     onData((d) => ({ ...d, cells: d.cells.map((r) => [...Array.from({ length: width }, (_, i) => r[i] ?? ""), ""]) }));
     focusCell(0, width);
   };
-  const deleteRow = (r: number) => onData((d) => ({ ...d, cells: d.cells.length > 1 ? d.cells.filter((_, i) => i !== r) : [Array.from({ length: width }, () => "")] }));
+  const deleteRow = (r: number) => onData((d) => ({ ...d, seeded: d.seeded?.filter((_, i) => i !== r), cells: d.cells.length > 1 ? d.cells.filter((_, i) => i !== r) : [Array.from({ length: width }, () => "")] }));
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>, r: number, c: number) => {
     if (e.key === "Enter" || e.key === "ArrowDown") {
@@ -111,7 +119,7 @@ export function DataPanel({ data, ds, onData, onReplace, onDropColumn, onTranspo
     const empty = data.cells.every((row) => row.every((cell) => cell.trim() === ""));
     if (empty || (r === 0 && c === 0)) {
       onReplace(block);
-      toast.success(`Pasted ${block.length} rows`);
+      toast.success(block.length === 1 ? t("Pasted 1 row") : t("Pasted {rows}", { rows: rowCount(block.length) }));
       return;
     }
     // Filling part of the grid keeps blank rows and cells, or everything below a gap moves up a row.
@@ -122,12 +130,16 @@ export function DataPanel({ data, ds, onData, onReplace, onDropColumn, onTranspo
       const rows = Math.min(MAX_ROWS + 1, Math.max(d.cells.length, r + fill.length));
       const cols = Math.min(MAX_COLS, Math.max(width, c + Math.max(...fill.map((b) => b.length))));
       const cells = Array.from({ length: rows }, (_, i) => Array.from({ length: cols }, (_, j) => d.cells[i]?.[j] ?? ""));
+      const seeded = d.seeded?.map((row) => row.slice());
       fill.forEach((line, i) => line.forEach((value, j) => {
-        if (r + i < rows && c + j < cols) cells[r + i][c + j] = value;
+        if (r + i < rows && c + j < cols) {
+          cells[r + i][c + j] = value;
+          if (seeded?.[r + i]) seeded[r + i][c + j] = false;
+        }
       }));
-      return { ...d, cells };
+      return { ...d, cells, seeded };
     });
-    toast.success(`Pasted ${fill.length} × ${Math.max(...fill.map((b) => b.length))} cells`);
+    toast.success(t("Pasted {size} cells", { size: `${fill.length} × ${Math.max(...fill.map((b) => b.length))}` }));
   };
 
   const openFile = async (file: File | undefined) => {
@@ -137,7 +149,8 @@ export function DataPanel({ data, ds, onData, onReplace, onDropColumn, onTranspo
       const name = file.name.replace(/\.[^.]+$/, "");
       setSheets(list.length > 1 ? { file: name, list, index: 0 } : null);
       onReplace(list[0].rows, name);
-      toast.success(`Opened ${file.name}`, { description: `${list[0].rows.length.toLocaleString("en-US")} rows${list.length > 1 ? `, ${list.length} worksheets` : ""}` });
+      const sheets = list.length > 1 ? " · " + t("{count} worksheets", { count: list.length }) : "";
+      toast.success(<span translate="no">{t("Opened {file}", { file: file.name })}</span>, { description: rowCount(list[0].rows.length) + sheets });
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "That file could not be read.");
     }
@@ -150,7 +163,7 @@ export function DataPanel({ data, ds, onData, onReplace, onDropColumn, onTranspo
     setSheets(null);
     setPasteOpen(false);
     setPasteText("");
-    toast.success(`Loaded ${rows.length} rows`);
+    toast.success(rows.length === 1 ? t("Loaded 1 row") : t("Loaded {rows}", { rows: rowCount(rows.length) }));
   };
 
   const hidden = ds.totalRows - ds.rowCount;
@@ -189,7 +202,7 @@ export function DataPanel({ data, ds, onData, onReplace, onDropColumn, onTranspo
             <Pick
               label="Worksheet"
               value={String(sheets.index)}
-              options={sheets.list.map((s, i) => ({ value: String(i), label: s.name }))}
+              options={sheets.list.map((s, i) => ({ value: String(i), label: s.name, literal: true }))}
               onChange={(v) => {
                 const index = Number(v);
                 setSheets({ ...sheets, index });
@@ -206,7 +219,7 @@ export function DataPanel({ data, ds, onData, onReplace, onDropColumn, onTranspo
           <table className="w-full border-separate border-spacing-0 text-[13px]">
             <thead className="sticky top-0 z-20">
               <tr>
-                <th scope="col" className="sticky left-0 z-30 w-8 border-r border-b bg-muted" />
+                <th scope="col" className="sticky start-0 z-30 w-8 border-r border-b bg-muted" />
                 {Array.from({ length: width }, (_, c) => {
                   const col = ds.columns[c];
                   return (
@@ -248,13 +261,13 @@ export function DataPanel({ data, ds, onData, onReplace, onDropColumn, onTranspo
                 const isHeader = data.hasHeader && r === 0;
                 return (
                   <tr key={r} className="group">
-                    <th scope="row" className="sticky left-0 z-10 border-r border-b bg-muted text-center text-[11px] font-normal text-muted-foreground tabular">
+                    <th scope="row" className="sticky start-0 z-10 border-r border-b bg-muted text-center text-[11px] font-normal text-muted-foreground tabular">
                       <span className="block group-focus-within:hidden group-hover:hidden">{isHeader ? "H" : r + 1 - bodyStart}</span>
                       <button
                         type="button"
                         className="hidden size-full place-items-center py-1.5 hover:text-destructive group-focus-within:grid group-hover:grid"
                         onClick={() => deleteRow(r)}
-                        aria-label={isHeader ? "Delete header row" : `Delete row ${r + 1 - bodyStart}`}
+                        aria-label={isHeader ? "Delete header row" : t("Delete row {n}", { n: r + 1 - bodyStart })}
                         title="Delete row"
                       >
                         <Trash2 className="size-3" />
@@ -267,12 +280,13 @@ export function DataPanel({ data, ds, onData, onReplace, onDropColumn, onTranspo
                       return (
                         <td key={c} className="border-r border-b p-0 last:border-r-0">
                           <input
+                            dir={type === "number" && !isHeader ? "ltr" : "auto"}
                             data-cell={`${r}:${c}`}
                             value={value}
                             onChange={(e) => setCell(r, c, e.target.value)}
                             onKeyDown={(e) => onKeyDown(e, r, c)}
                             onPaste={(e) => onPaste(e, r, c)}
-                            aria-label={isHeader ? `Header of column ${columnLetter(c)}` : `Row ${r + 1 - bodyStart}, column ${columnLetter(c)}`}
+                            aria-label={isHeader ? `Header of column ${columnLetter(c)}` : t("Row {row}, column {letter}", { row: r + 1 - bodyStart, letter: columnLetter(c) })}
                             aria-invalid={bad || undefined}
                             title={bad ? "Not read as a number" : undefined}
                             spellCheck={false}
@@ -302,11 +316,11 @@ export function DataPanel({ data, ds, onData, onReplace, onDropColumn, onTranspo
           </Button>
           {data.cells.length > visible && (
             <Button size="xs" variant="ghost" onClick={() => setShowAll(true)}>
-              Show all {(data.cells.length - bodyStart).toLocaleString("en-US")} rows
+              {t("Show all {rows}", { rows: rowCount(data.cells.length - bodyStart) })}
             </Button>
           )}
           <span className="ml-auto text-xs text-muted-foreground tabular">
-            {ds.totalRows.toLocaleString("en-US")} {ds.totalRows === 1 ? "row" : "rows"} × {width} {width === 1 ? "column" : "columns"}
+            {rowCount(ds.totalRows)} × {columnCount(width)}
           </span>
         </div>
       </Section>
@@ -343,7 +357,7 @@ export function DataPanel({ data, ds, onData, onReplace, onDropColumn, onTranspo
           <Pick
             label="Sort rows by"
             value={data.sort ? String(data.sort.col) : "none"}
-            options={[{ value: "none", label: "Keep the original order" }, ...columnOptions.map((o) => ({ value: o.value, label: `Sort by ${o.label}` }))]}
+            options={[{ value: "none", label: "Keep the original order" }, ...columnOptions.map((o) => ({ value: o.value, label: t("Sort by {column}", { column: o.label }), literal: true }))]}
             onChange={(v) => onData((d) => ({ ...d, sort: v === "none" ? null : { col: Number(v), dir: d.sort?.dir ?? "asc" } }))}
           />
           <Pick
@@ -374,7 +388,7 @@ export function DataPanel({ data, ds, onData, onReplace, onDropColumn, onTranspo
         })}
         {(data.filters.length > 0 || hidden > 0) && (
           <p className="text-xs text-muted-foreground" role="status">
-            Showing {ds.rowCount.toLocaleString("en-US")} of {ds.totalRows.toLocaleString("en-US")} rows.
+            {t("Showing {visible} of {rows}.", { visible: ds.rowCount, rows: rowCount(ds.totalRows) })}
           </p>
         )}
       </Section>
@@ -390,7 +404,7 @@ export function DataPanel({ data, ds, onData, onReplace, onDropColumn, onTranspo
           <Textarea
             value={pasteText}
             onChange={(e) => setPasteText(e.target.value)}
-            placeholder={"Month\tSales\nJan\t1,200\nFeb\t1,450"}
+            placeholder={`${t("Month")}\t${t("Sales")}\n${sampleText("Jan", locale())}\t1,200\n${sampleText("Feb", locale())}\t1,450`}
             aria-label="Data to paste"
             spellCheck={false}
             className="h-56 font-mono text-xs whitespace-pre"

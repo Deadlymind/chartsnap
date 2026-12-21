@@ -1,3 +1,5 @@
+import { locale, t } from "@/i18n";
+import { rowCount } from "../presentation";
 import { stepDecimals } from "../format";
 import { getPalette } from "../palettes";
 import { el, type Measure } from "../svg";
@@ -31,7 +33,7 @@ export function buildScene(ds: Dataset, spec: ChartSpec, measure: Measure): Scen
       // Bin edges can be finer than the data (1.5 between whole numbers).
       const edgeCol = { ...P.series[0].col, decimals: Math.max(P.series[0].col.decimals, stepDecimals(bins.step)) };
       table = {
-        head: [`${P.series[0].name} (from)`, "to", "Count"],
+        head: [t("{name} (from)", { name: P.series[0].name }), t("to"), t("Count")],
         rows: bins.counts.map((count, i) => [fmtFull(c, bins.edges[i], edgeCol), fmtFull(c, bins.edges[i + 1], edgeCol), String(count)]),
       };
     }
@@ -42,23 +44,32 @@ export function buildScene(ds: Dataset, spec: ChartSpec, measure: Measure): Scen
   const palette = getPalette(spec.palette);
   const cycles = palette.kind === "categorical" && type !== "heatmap" && type !== "histogram" && type !== "pie" && type !== "donut";
   if (cycles && P.series.length > palette.colors.length) {
-    c.warnings.push(`This palette has ${palette.colors.length} colours, so some repeat. Plot fewer series, or set colours by hand.`);
+    c.warnings.push(t(`This palette has ${palette.colors.length} colours, so some repeat. Plot fewer series, or set colours by hand.`));
   }
-  if ((type === "column" || type === "combo") && P.categories.length > 60) c.warnings.push("That is a lot of columns. A line chart reads better for long series.");
+  if ((type === "column" || type === "combo") && P.categories.length > 60) c.warnings.push(t("That is a lot of columns. A line chart reads better for long series."));
 
   const typeLabel = CHART_TYPES.find((t) => t.id === type)?.label ?? "Chart";
-  const summary = `${typeLabel} chart${spec.title.trim() ? `: ${spec.title.trim()}` : ""}. ${P.series.map((s) => s.name).join(", ") || "No series"} by ${P.xName}, ${P.categories.length} ${P.categories.length === 1 ? "row" : "rows"}.`;
+  const chart = t("{type} chart", { type: t(typeLabel) });
+  const summary = t("{chart}. {series} by {category}, {rows}.", {
+    chart: spec.title.trim() ? `${chart}: ${spec.title.trim()}` : chart,
+    series: P.series.map((s) => s.name).join(", ") || t("No series"),
+    category: P.xName,
+    rows: rowCount(P.categories.length),
+  });
 
   const svg = el(
     "svg",
     {
       xmlns: "http://www.w3.org/2000/svg",
+      lang: locale(),
+      "xml:lang": locale(),
+      direction: "ltr",
       width: c.W,
       height: c.H,
       viewBox: `0 0 ${c.W} ${c.H}`,
       "font-family": (FONTS[spec.font] ?? FONTS.system).stack,
       role: "img",
-      "aria-label": spec.title.trim() || `${typeLabel} chart`,
+      "aria-label": spec.title.trim() || chart,
     },
     [
       { tag: "desc", attrs: {}, children: [], text: summary },

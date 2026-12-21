@@ -1,10 +1,13 @@
 "use client";
 
+import { t } from "@/i18n";
+import { useLocale } from "@/use-locale";
+import { chartName, presentData, presentSpec, rowCount } from "@/lib/chart/presentation";
+
 import { useMemo } from "react";
 import { CopyPlus, FolderOpen, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { buildDataset } from "@/lib/chart/parse";
 import { buildScene } from "@/lib/chart/render";
 import { createMeasure, serialize } from "@/lib/chart/svg";
 import { CHART_TYPES, type ChartDoc } from "@/lib/chart/types";
@@ -20,14 +23,17 @@ interface SavedDialogProps {
 }
 
 function Thumbnail({ doc }: { doc: ChartDoc }) {
+  const lang = useLocale();
   const html = useMemo(() => {
     const measure = createMeasure("system-ui, sans-serif");
-    return { __html: serialize(buildScene(buildDataset(doc.data), doc.spec, measure).svg, { interactive: false }) };
-  }, [doc]);
-  return <div aria-hidden="true" className="chart-host w-36 shrink-0 overflow-hidden rounded-md ring-1 ring-foreground/10" dangerouslySetInnerHTML={html} />;
+    const { ds } = presentData(doc.data, lang);
+    return { __html: serialize(buildScene(ds, presentSpec(doc.spec, ds, lang), measure).svg, { interactive: false }) };
+  }, [doc, lang]);
+  return <div translate="no" aria-hidden="true" className="chart-host w-36 shrink-0 overflow-hidden rounded-md ring-1 ring-foreground/10" dangerouslySetInnerHTML={html} />;
 }
 
 export function SavedDialog({ open, onOpenChange, saved, currentId, onOpen, onDuplicate, onDelete }: SavedDialogProps) {
+  const lang = useLocale();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-2xl">
@@ -48,12 +54,11 @@ export function SavedDialog({ open, onOpenChange, saved, currentId, onOpen, onDu
                   <Thumbnail doc={doc} />
                   <div className="min-w-0 flex-1">
                     <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium">
-                      <span translate="no" className="max-w-full min-w-0 truncate">{doc.name}</span>
+                      <span translate="no" className="max-w-full min-w-0 truncate">{chartName(doc)}</span>
                       {doc.id === currentId && <span className="shrink-0 rounded-full bg-brand-soft px-1.5 py-0.5 text-[11px] font-medium text-brand">Open now</span>}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      {CHART_TYPES.find((t) => t.id === doc.spec.type)?.label ?? "Chart"} · {Math.max(0, doc.data.cells.length - (doc.data.hasHeader ? 1 : 0))} rows · saved{" "}
-                      {new Date(doc.updatedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
+                      {CHART_TYPES.find((t) => t.id === doc.spec.type)?.label ?? "Chart"} · <span translate="no">{rowCount(Math.max(0, doc.data.cells.length - (doc.data.hasHeader ? 1 : 0)))} · {t("saved {date}", { date: new Date(doc.updatedAt).toLocaleString(lang, { dateStyle: "medium", timeStyle: "short" }) })}</span>
                     </p>
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       <Button size="xs" onClick={() => onOpen(doc)}>
@@ -62,7 +67,7 @@ export function SavedDialog({ open, onOpenChange, saved, currentId, onOpen, onDu
                       <Button size="xs" variant="outline" onClick={() => onDuplicate(doc)}>
                         <CopyPlus /> Duplicate
                       </Button>
-                      <Button size="xs" variant="ghost" className="text-destructive hover:text-destructive" onClick={() => onDelete(doc)} aria-label={`Delete ${doc.name}`}>
+                      <Button size="xs" variant="ghost" className="text-destructive hover:text-destructive" onClick={() => onDelete(doc)} aria-label={t("Delete {name}", { name: chartName(doc) })}>
                         <Trash2 /> Delete
                       </Button>
                     </div>

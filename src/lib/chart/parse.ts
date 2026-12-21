@@ -1,3 +1,4 @@
+import { t } from "@/i18n";
 import type { ChartSpec, ChartType, Column, ColumnType, DataState, Dataset, RowFilter } from "./types";
 
 export const MAX_ROWS = 5000;
@@ -346,9 +347,11 @@ export function importGrid(rows: string[][]): DataState {
   return { cells, hasHeader: detectHeader(cells), numberStyle: "auto", types: {}, sort: null, filters: [] };
 }
 
-export function transposeCells(cells: string[][]): string[][] {
+export function transposeCells(cells: string[][]): string[][];
+export function transposeCells(cells: boolean[][], empty: false): boolean[][];
+export function transposeCells(cells: (string | boolean)[][], empty: string | boolean = ""): (string | boolean)[][] {
   const width = Math.max(0, ...cells.map((r) => r.length));
-  return Array.from({ length: width }, (_, c) => cells.map((r) => r[c] ?? ""));
+  return Array.from({ length: width }, (_, c) => cells.map((r) => r[c] ?? empty));
 }
 
 /* ------------------------------------------------------------------ dataset */
@@ -391,10 +394,12 @@ function matches(filter: RowFilter, col: Column, row: number, style: "dot" | "co
 }
 
 /** Reads the grid into typed columns, then applies the row filters and the sort. */
-export function buildDataset(data: DataState): Dataset {
+export function buildDataset(data: DataState, display = data.cells): Dataset {
   const width = Math.max(1, ...data.cells.map((r) => r.length));
-  const header = data.hasHeader ? (data.cells[0] ?? []) : [];
-  const body = (data.hasHeader ? data.cells.slice(1) : data.cells).filter((r) => r.some((c) => c.trim() !== ""));
+  const header = data.hasHeader ? (display[0] ?? []) : [];
+  const start = data.hasHeader ? 1 : 0;
+  const indices = data.cells.map((_, i) => i).filter((i) => i >= start && data.cells[i].some((c) => c.trim() !== ""));
+  const body = indices.map((i) => data.cells[i]);
   const decimal = data.numberStyle === "auto" ? detectNumberStyle(body) : data.numberStyle;
 
   const columns: Column[] = [];
@@ -416,10 +421,11 @@ export function buildDataset(data: DataState): Dataset {
     const good = parsed.filter((p): p is ParsedNumber => p !== null);
     columns.push({
       index: c,
-      name: (header[c] ?? "").trim() || `Column ${columnLetter(c)}`,
+      name: (header[c] ?? "").trim() || t("Column {letter}", { letter: columnLetter(c) }),
       type: data.types[c] ?? detected,
       detected,
-      raw,
+      raw: display === data.cells ? raw : indices.map((i) => (display[i][c] ?? "").trim()),
+      keys: display === data.cells ? undefined : raw,
       num: parsed.map((p) => (p ? p.value : null)),
       time,
       prefix: mostCommon(good.map((p) => p.prefix)),
@@ -453,7 +459,7 @@ export function buildDataset(data: DataState): Dataset {
   }
   const pick = <T,>(arr: T[]) => rows.map((r) => arr[r]);
   return {
-    columns: columns.map((col) => ({ ...col, raw: pick(col.raw), num: pick(col.num), time: pick(col.time) })),
+    columns: columns.map((col) => ({ ...col, raw: pick(col.raw), keys: col.keys && pick(col.keys), num: pick(col.num), time: pick(col.time) })),
     rowCount: rows.length,
     totalRows: body.length,
     decimal,

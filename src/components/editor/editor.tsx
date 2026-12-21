@@ -1,5 +1,9 @@
 "use client";
 
+import { t } from "@/i18n";
+import { useLocale } from "@/use-locale";
+import { chartName, duplicateDoc, editSpec, namedDoc, presentData, presentSpec, rowCount } from "@/lib/chart/presentation";
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ChevronDown,
@@ -45,14 +49,13 @@ import { ChartPreview, DataTable, Warnings } from "./preview";
 import { SavedDialog } from "./saved-dialog";
 import { StylePanel } from "./style-panel";
 
-const SAMPLE_TITLES = new Set(SAMPLES.map((s) => s.spec.title));
-
 function blankDoc(): ChartDoc {
   return {
     id: uid(),
     name: "Untitled chart",
+    seededName: true,
     updatedAt: Date.now(),
-    data: { cells: [["Category", "Value"], ["", ""], ["", ""], ["", ""], ["", ""]], hasHeader: true, numberStyle: "auto", types: {}, sort: null, filters: [] },
+    data: { seeded: [[true, true]], cells: [["Category", "Value"], ["", ""], ["", ""], ["", ""], ["", ""]], hasHeader: true, numberStyle: "auto", types: {}, sort: null, filters: [] },
     spec: { ...defaultSpec(), x: 0, series: [1] },
   };
 }
@@ -89,6 +92,7 @@ function dropColumn(doc: ChartDoc, col: number): ChartDoc {
     ...doc,
     data: {
       ...data,
+      seeded: data.seeded?.map((r) => r.filter((_, i) => i !== col)),
       cells: data.cells.map((r) => r.filter((_, i) => i !== col)),
       types: remap(data.types),
       sort: data.sort && data.sort.col !== col ? { ...data.sort, col: shift(data.sort.col) } : null,
@@ -126,8 +130,11 @@ export function Editor({ sample }: { sample: string | null }) {
     setChanged(true);
   }, []);
 
-  const ds = useMemo(() => buildDataset(doc.data), [doc.data]);
-  const spec = useMemo(() => healSpec(doc.spec, ds), [doc.spec, ds]);
+  const lang = useLocale();
+  const { data, ds } = useMemo(() => presentData(doc.data, lang), [doc.data, lang]);
+  const rawSpec = useMemo(() => healSpec(doc.spec, ds), [doc.spec, ds]);
+  const spec = useMemo(() => presentSpec(rawSpec, ds, lang), [rawSpec, ds, lang]);
+  const name = chartName(doc);
   const measure = useMemo(() => createMeasure((FONTS[spec.font] ?? FONTS.system).stack), [spec.font]);
   const scene = useMemo(() => buildScene(ds, spec, measure), [ds, spec, measure]);
 
@@ -139,10 +146,14 @@ export function Editor({ sample }: { sample: string | null }) {
 
   // A sample link is a one-off: once it is open, drop ?sample= so that a reload restores the work in progress instead of a fresh sample.
   useEffect(() => {
-    if (sample && storeCurrent(initial.doc)) window.history.replaceState(null, "", window.location.pathname);
+    if (sample && storeCurrent(initial.doc)) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("sample");
+      window.history.replaceState(window.history.state, "", url);
+    }
   }, [sample, initial.doc]);
 
-  const onSpec = useCallback((patch: Partial<ChartSpec>) => edit((d) => ({ ...d, spec: { ...healSpec(d.spec, buildDataset(d.data)), ...patch } })), [edit]);
+  const onSpec = useCallback((patch: Partial<ChartSpec>) => edit((d) => ({ ...d, spec: editSpec(healSpec(d.spec, buildDataset(d.data)), patch) })), [edit]);
   const onData = useCallback((update: (d: DataState) => DataState) => edit((d) => ({ ...d, data: update(d.data) })), [edit]);
 
   const replaceData = useCallback(
@@ -153,15 +164,17 @@ export function Editor({ sample }: { sample: string | null }) {
         const mapping = suggestMapping(parsed);
         // Charts made from 1.234,5 data print their numbers the same way.
         const separators = parsed.decimal === "comma" ? "1.234,5" : d.spec.number.separators === "1.234,5" ? "1,234.5" : d.spec.number.separators;
-        const stale = SAMPLE_TITLES.has(d.spec.title);
+        const stale = !!d.spec.seeded?.title;
         return {
           ...d,
           name: name ?? (stale ? "Untitled chart" : d.name),
+          seededName: name === undefined && (stale || d.seededName),
+          copies: name !== undefined || stale ? undefined : d.copies,
           data,
           spec: {
             ...d.spec,
             ...mapping,
-            ...(stale ? { title: "", subtitle: "", source: "", palette: "snap" } : {}),
+            ...(stale ? { title: "", subtitle: "", source: "", seeded: undefined, palette: "snap" } : {}),
             number: { ...(stale ? defaultSpec().number : d.spec.number), separators },
             colors: {},
             annotations: [],
@@ -179,7 +192,7 @@ export function Editor({ sample }: { sample: string | null }) {
   const transpose = () =>
     edit((d) => {
       const cells = transposeCells(d.data.cells);
-      const data: DataState = { cells, hasHeader: detectHeader(cells) || d.data.hasHeader, numberStyle: d.data.numberStyle, types: {}, sort: null, filters: [] };
+      const data: DataState = { cells, seeded: d.data.seeded && transposeCells(d.data.seeded, false), hasHeader: detectHeader(cells) || d.data.hasHeader, numberStyle: d.data.numberStyle, types: {}, sort: null, filters: [] };
       return { ...d, data, spec: { ...d.spec, ...suggestMapping(buildDataset(data)), type: d.spec.type, colors: {}, annotations: [] } };
     });
 
@@ -191,7 +204,7 @@ export function Editor({ sample }: { sample: string | null }) {
   };
 
   const save = useCallback(() => {
-    const stamped = { ...doc, name: doc.name.trim() || "Untitled chart", updatedAt: Date.now() };
+    const stamped = { ...namedDoc(doc), updatedAt: Date.now() };
     // Start from what is in storage now: another tab may have saved a chart since this one loaded.
     const list = [stamped, ...loadSaved().filter((d) => d.id !== stamped.id)];
     if (!storeSaved(list)) return toast.error("Could not save. Your browser's storage for this site is full or switched off.");
@@ -202,12 +215,12 @@ export function Editor({ sample }: { sample: string | null }) {
   }, [doc]);
 
   const duplicate = () => {
-    const copy: ChartDoc = { ...doc, id: uid(), name: `${doc.name.trim() || "Untitled chart"} copy`, updatedAt: Date.now() };
+    const copy: ChartDoc = duplicateDoc(doc);
     const list = [copy, ...loadSaved()];
     if (!storeSaved(list)) return toast.error("Could not save the copy. Your browser's storage for this site is full or switched off.");
     setSaved(list);
     open(copy, true);
-    toast.success("Duplicate created", { description: `You are now editing "${copy.name}".` });
+    toast.success("Duplicate created", { description: <span translate="no">{t('You are now editing "{name}".', { name: chartName(copy) })}</span> });
   };
 
   const updateSaved = (list: ChartDoc[]) => {
@@ -229,18 +242,18 @@ export function Editor({ sample }: { sample: string | null }) {
 
   /* ---------------------------------------------------------------- export */
 
-  const fileBase = slugify(doc.name.trim() && doc.name !== "Untitled chart" ? doc.name : spec.title || doc.name);
+  const fileBase = slugify(name.trim() && name !== t("Untitled chart") ? name : spec.title || name);
   const topScale = maxPngScale(scene);
 
   const exportSvg = () => {
     downloadText(svgFile(scene), `${fileBase}.svg`, "image/svg+xml");
-    toast.success("SVG downloaded", { description: `${scene.width} × ${scene.height}. Text stays editable text.` });
+    toast.success("SVG downloaded", { description: t("{size}. Text stays editable text.", { size: `${scene.width} × ${scene.height}` }) });
   };
   const exportPng = async (scale: number) => {
     try {
       const blob = await pngBlob(scene, scale);
       downloadBlob(blob, `${fileBase}${scale > 1 ? `@${scale}x` : ""}.png`);
-      toast.success("PNG downloaded", { description: `${scene.width * scale} × ${scene.height * scale} pixels` });
+      toast.success("PNG downloaded", { description: t("{size} pixels", { size: `${scene.width * scale} × ${scene.height * scale}` }) });
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "The PNG could not be created.");
     }
@@ -264,7 +277,7 @@ export function Editor({ sample }: { sample: string | null }) {
   };
   const exportCsv = () => {
     downloadText(datasetToCsv(ds), `${fileBase}.csv`, "text/csv");
-    toast.success("CSV downloaded", { description: `${ds.rowCount.toLocaleString("en-US")} rows with numbers and dates cleaned up` });
+    toast.success("CSV downloaded", { description: t("{rows} with numbers and dates cleaned up", { rows: rowCount(ds.rowCount) }) });
   };
 
   const snippet = useMemo(() => (embedOpen ? embedSnippet(scene) : ""), [embedOpen, scene]);
@@ -276,14 +289,17 @@ export function Editor({ sample }: { sample: string | null }) {
       <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2 sm:px-6">
         <Input
           aria-label="Chart name"
-          value={doc.name}
-          onChange={(e) => edit((d) => ({ ...d, name: e.target.value }))}
+          value={name}
+          onChange={(e) => {
+            const value = e.target.value;
+            edit((d) => ({ ...d, name: value, seededName: false, copies: undefined }));
+          }}
           className="h-8 w-full max-w-64 border-transparent bg-transparent px-2 font-medium shadow-none hover:border-input focus-visible:border-ring sm:w-64"
         />
         <span className="hidden text-xs text-muted-foreground sm:inline" role="status">
           {changed ? "Not saved yet" : "Saved in this browser"}
         </span>
-        <div className="ml-auto flex flex-wrap items-center gap-1.5">
+        <div className="ms-auto flex flex-wrap items-center gap-1.5">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="sm">
@@ -294,8 +310,8 @@ export function Editor({ sample }: { sample: string | null }) {
               <DropdownMenuLabel>Sample data (fictional figures)</DropdownMenuLabel>
               {SAMPLES.map((s) => (
                 <DropdownMenuItem key={s.id} onSelect={() => open(sampleDoc(s), false)} className="flex-col items-start gap-0">
-                  <span className="font-medium">{s.name}</span>
-                  <span className="text-xs text-muted-foreground">{s.blurb}</span>
+                  <span translate="no" className="font-medium">{t(s.name)}</span>
+                  <span translate="no" className="text-xs text-muted-foreground">{t(s.blurb)}</span>
                 </DropdownMenuItem>
               ))}
             </DropdownMenuContent>
@@ -354,7 +370,7 @@ export function Editor({ sample }: { sample: string | null }) {
         <aside className="order-2 border-t lg:order-1 lg:h-[calc(100dvh-6.5rem)] lg:overflow-y-auto lg:border-t-0 lg:border-r" aria-label="Chart settings">
           <Tabs value={tab} onValueChange={setTab} className="gap-0">
             <div className="sticky top-0 z-30 border-b bg-background px-4 py-2">
-              <TabsList className="grid w-full grid-cols-4">
+              <TabsList className="grid h-auto w-full grid-cols-4 [&_button]:h-auto [&_button]:whitespace-normal [&_button]:[overflow-wrap:anywhere]">
                 <TabsTrigger value="data">Data</TabsTrigger>
                 <TabsTrigger value="chart">Chart</TabsTrigger>
                 <TabsTrigger value="style">Style</TabsTrigger>
@@ -363,7 +379,7 @@ export function Editor({ sample }: { sample: string | null }) {
             </div>
             <TabsContent value="data">
               <DataPanel
-                data={doc.data}
+                data={data}
                 ds={ds}
                 onData={onData}
                 onReplace={replaceData}
@@ -379,14 +395,14 @@ export function Editor({ sample }: { sample: string | null }) {
               <StylePanel spec={spec} onSpec={onSpec} detectedUnit={{ prefix: firstSeries?.prefix ?? "", suffix: firstSeries?.suffix ?? "" }} />
             </TabsContent>
             <TabsContent value="annotate">
-              <AnnotationsPanel spec={spec} ds={ds} onSpec={onSpec} />
+              <AnnotationsPanel spec={rawSpec} ds={ds} onSpec={onSpec} />
             </TabsContent>
           </Tabs>
         </aside>
 
         <section className="order-1 space-y-3 bg-muted/40 p-4 sm:p-6 lg:order-2 lg:h-[calc(100dvh-6.5rem)] lg:overflow-y-auto" aria-label="Preview">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="w-56">
+            <div className="w-64 max-w-full">
               <Segments
                 label="Preview"
                 value={view}
@@ -422,10 +438,10 @@ export function Editor({ sample }: { sample: string | null }) {
           open(d, true);
           setSavedOpen(false);
         }}
-        onDuplicate={(d) => updateSaved([{ ...d, id: uid(), name: `${d.name} copy`, updatedAt: Date.now() }, ...loadSaved()])}
+        onDuplicate={(d) => updateSaved([duplicateDoc(d), ...loadSaved()])}
         onDelete={(d) => {
           updateSaved(loadSaved().filter((x) => x.id !== d.id));
-          toast(`Deleted "${d.name}"`, { action: { label: "Undo", onClick: () => updateSaved([d, ...loadSaved().filter((x) => x.id !== d.id)]) } });
+          toast(<span translate="no">{t('Deleted "{name}"', { name: chartName(d) })}</span>, { action: { label: "Undo", onClick: () => updateSaved([d, ...loadSaved().filter((x) => x.id !== d.id)]) } });
         }}
       />
 
@@ -437,13 +453,13 @@ export function Editor({ sample }: { sample: string | null }) {
               Paste this into any web page. It is self-contained: the chart is inline SVG with a small script for hover tooltips, and it loads nothing from ChartSnap or anywhere else.
             </DialogDescription>
           </DialogHeader>
-          <Textarea readOnly value={snippet} aria-label="Embed code" spellCheck={false} className="h-56 font-mono text-[11px] break-all" onFocus={(e) => e.currentTarget.select()} />
-          <p className="text-xs text-muted-foreground tabular">{(new Blob([snippet]).size / 1024).toFixed(1)} KB · scales to the width of its container, up to {scene.width}px</p>
+          <Textarea dir="ltr" readOnly value={snippet} aria-label="Embed code" spellCheck={false} className="h-56 font-mono text-[11px] break-all" onFocus={(e) => e.currentTarget.select()} />
+          <p className="text-xs text-muted-foreground tabular">{t("{size} KB · scales to the width of its container, up to {width}px", { size: (new Blob([snippet]).size / 1024).toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 }), width: scene.width })}</p>
           <DialogFooter>
             <Button
               variant="outline"
               onClick={() => {
-                downloadText(embedPage(scene, spec.title || doc.name), `${fileBase}.html`, "text/html");
+                downloadText(embedPage(scene, spec.title || name), `${fileBase}.html`, "text/html");
                 toast.success("HTML file downloaded");
               }}
             >

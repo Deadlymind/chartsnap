@@ -28,6 +28,8 @@ export interface RowFilter {
 export interface DataState {
   /** Every cell as text. Row 0 is the header row when `hasHeader` is true. */
   cells: string[][];
+  /** Only built-in example cells remain marked. Editing or pasting clears the mark. */
+  seeded?: boolean[][];
   hasHeader: boolean;
   /** Decimal mark: "dot" reads 1,234.5 and "comma" reads 1.234,5. */
   numberStyle: "auto" | "dot" | "comma";
@@ -44,6 +46,8 @@ export interface Column {
   /** The type found by detection, before any override. */
   detected: ColumnType;
   raw: string[];
+  /** Stable category keys when the displayed example text changes language. */
+  keys?: string[];
   /** Parsed numbers (null where empty or unreadable). Filled for every column. */
   num: (number | null)[];
   /** Parsed dates as UTC milliseconds. */
@@ -73,11 +77,11 @@ export interface NumberFormat {
   compact: "auto" | "on" | "off";
 }
 
-export type Annotation =
+export type Annotation = { seeded?: boolean } & (
   | { id: string; kind: "line"; axis: "value" | "x"; value: string; label: string }
   | { id: string; kind: "range"; axis: "value" | "x"; from: string; to: string; label: string }
   | { id: string; kind: "point"; category: string; series: number; label: string }
-  | { id: string; kind: "note"; text: string; x: number; y: number };
+  | { id: string; kind: "note"; text: string; x: number; y: number });
 
 export type FontId = "system" | "arial" | "verdana" | "trebuchet" | "georgia" | "times" | "mono";
 
@@ -106,6 +110,7 @@ export interface ChartSpec {
   smooth: boolean;
   points: boolean;
 
+  seeded?: Partial<Record<"title" | "subtitle" | "source", boolean>>;
   title: string;
   subtitle: string;
   source: string;
@@ -134,6 +139,8 @@ export interface ChartSpec {
 export interface ChartDoc {
   id: string;
   name: string;
+  seededName?: boolean;
+  copies?: number;
   updatedAt: number;
   data: DataState;
   spec: ChartSpec;

@@ -1,0 +1,89 @@
+import { locale, plural, t } from "@/i18n";
+import { buildDataset } from "./parse";
+import { uid, type Annotation, type ChartDoc, type ChartSpec, type DataState, type Dataset } from "./types";
+
+export const rowCount = (count: number) => plural(count, "{count} row", "{count} rows");
+export const columnCount = (count: number) => plural(count, "{count} column", "{count} columns");
+
+export function chartName(doc: ChartDoc): string {
+  let name = doc.seededName ? t(doc.name) : doc.name;
+  for (let i = 0; i < Math.min(doc.copies ?? 0, 100); i++) name = t("{name} copy", { name });
+  return name;
+}
+
+export function namedDoc(doc: ChartDoc): ChartDoc {
+  const name = doc.name.trim();
+  return name ? { ...doc, name } : { ...doc, name: "Untitled chart", seededName: true };
+}
+
+export function duplicateDoc(doc: ChartDoc): ChartDoc {
+  return { ...namedDoc(doc), copies: (doc.copies ?? 0) + 1, id: uid(), updatedAt: Date.now() };
+}
+
+const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const european: Record<string, string> = {
+  Nord: "North", Süd: "South", Ost: "East", "Umsatz 2024": "Revenue 2024", "Umsatz 2025": "Revenue 2025",
+  "Drei von vier Regionen sind gewachsen": "Three out of four regions grew",
+  "Umsatz nach Region. Values are read as 1.234,5 automatically.": "Revenue by region. Values are read as 1.234,5 automatically.",
+};
+
+export function sampleText(value: string, lang: string): string {
+  if (lang === "en") return value;
+  const day = days.indexOf(value);
+  if (day >= 0) return new Date(Date.UTC(2025, 0, 6 + day)).toLocaleDateString(lang, { weekday: "long", timeZone: "UTC" });
+  const month = months.indexOf(value.slice(0, 3));
+  if (month >= 0 && /^(?:[A-Za-z]{3})(?: 2025)?$/.test(value)) {
+    return new Date(Date.UTC(2025, month, 1)).toLocaleDateString(lang, {
+      month: "short", year: value.length > 3 ? "numeric" : undefined, timeZone: "UTC",
+    });
+  }
+  const quarter = /^Q([1-4]) (\d{4})$/.exec(value);
+  if (quarter) return t("Q{n} {year}", { n: quarter[1], year: quarter[2] });
+  return t(european[value] ?? value);
+}
+
+/** Parse original values for date detection and CSV. Only marked sample cells get display text. */
+export function presentData(data: DataState, lang: string) {
+  const cells = data.seeded && lang !== "en"
+    ? data.cells.map((row, i) => row.map((v, j) => data.seeded?.[i]?.[j] ? sampleText(v, lang) : v))
+    : data.cells;
+  return { data: cells === data.cells ? data : { ...data, cells }, ds: buildDataset(data, cells) };
+}
+
+export function annotationLabel(a: Annotation): string {
+  const text = a.kind === "note" ? a.text : a.label;
+  return a.seeded ? t(text) : text;
+}
+
+export function presentSpec(spec: ChartSpec, ds: Dataset, lang = locale()): ChartSpec {
+  if (lang === "en") return spec;
+  const numeric = ["scatter", "bubble", "histogram"].includes(spec.type);
+  const col = ds.columns[(numeric ? spec.label : spec.x) ?? -1];
+  const category = (s: string) => col?.raw[col.keys?.indexOf(s) ?? -1] ?? s;
+  return {
+    ...spec,
+    title: spec.seeded?.title ? sampleText(spec.title, lang) : spec.title,
+    subtitle: spec.seeded?.subtitle ? sampleText(spec.subtitle, lang) : spec.subtitle,
+    source: spec.seeded?.source ? sampleText(spec.source, lang) : spec.source,
+    annotations: spec.annotations.map((a): Annotation => {
+      const label = annotationLabel(a);
+      if (a.kind === "note") return { ...a, text: label };
+      if (a.kind === "point") return { ...a, label, category: category(a.category) };
+      if (a.kind === "line") return { ...a, label, value: a.axis === "x" && !numeric ? category(a.value) : a.value };
+      if (a.axis === "x" && !numeric) return { ...a, label, from: category(a.from), to: category(a.to) };
+      return { ...a, label };
+    }),
+  };
+}
+
+export function editSpec(spec: ChartSpec, patch: Partial<ChartSpec>): ChartSpec {
+  const next = { ...spec, ...patch };
+  if (spec.seeded) {
+    next.seeded = { ...spec.seeded };
+    for (const field of ["title", "subtitle", "source"] as const) {
+      if (field in patch) delete next.seeded[field];
+    }
+  }
+  return next;
+}

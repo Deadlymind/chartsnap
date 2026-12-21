@@ -87,6 +87,7 @@ Q3 2025\t$655,000\t$421,000\t35.7%
 Q4 2025\t$712,000\t$447,000\t37.2%`,
     spec: {
       type: "combo",
+      series: [1, 2, 3],
       lineSeries: [3],
       secondAxis: true,
       title: "Margin climbed as revenue outpaced costs",
@@ -217,7 +218,15 @@ Ost;742.905,80 €;861.330,40 €`,
 export function sampleDoc(sample: Sample): ChartDoc {
   const data = importGrid(parseDelimited(sample.text));
   const mapping = suggestMapping(buildDataset(data));
-  return { id: uid(), name: sample.name, updatedAt: Date.now(), data, spec: { ...defaultSpec(), ...mapping, ...sample.spec } };
+  data.seeded = data.cells.map((row) => row.map((v) => /^[^\d$]/u.test(v) && !/^S\d+$/.test(v)));
+  return {
+    id: uid(), name: sample.name, seededName: true, updatedAt: Date.now(), data,
+    spec: {
+      ...defaultSpec(), ...mapping, ...sample.spec,
+      seeded: { title: true, subtitle: true, source: true },
+      annotations: (sample.spec.annotations ?? []).map((a) => ({ ...a, seeded: true })),
+    },
+  };
 }
 
 export const findSample = (id: string | null | undefined) => SAMPLES.find((s) => s.id === id);

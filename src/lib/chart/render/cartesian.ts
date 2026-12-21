@@ -1,3 +1,4 @@
+import { t } from "@/i18n";
 import { niceScale, niceScaleFixed, type Scale } from "../format";
 import { inkOn } from "../palettes";
 import { el, truncate, type SvgNode } from "../svg";
@@ -130,7 +131,7 @@ export function drawVertical(c: Ctx, input: Prepared): void {
   const stackable = P.series.map((_, s) => s).filter((s) => roles[s] === (type === "area" ? "area" : "bar"));
   const stacked = stack !== "none" && stackable.length > 0;
   const st = stackSeries(P, stackable, stack);
-  if (stack === "percent" && hasNegative(P, stackable)) c.warnings.push("100% stacking ignores negative values.");
+  if (stack === "percent" && hasNegative(P, stackable)) c.warnings.push(t("100% stacking ignores negative values."));
   const isStacked = (s: number) => stacked && stackable.includes(s);
 
   // Value domains for the left axis (0) and, for dual-axis combos, the right axis (1).
@@ -503,7 +504,7 @@ export function drawHorizontal(c: Ctx, P: Prepared): void {
   const stack = spec.stack;
   const stacked = stack !== "none";
   const st = stackSeries(P, all, stack);
-  if (stack === "percent" && hasNegative(P, all)) c.warnings.push("100% stacking ignores negative values.");
+  if (stack === "percent" && hasNegative(P, all)) c.warnings.push(t("100% stacking ignores negative values."));
 
   let lo = Infinity;
   let hi = -Infinity;
