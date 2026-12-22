@@ -9,7 +9,7 @@ import { frame } from "./frame";
 import { bar, clamp, curve, type Pt, type Rect } from "./shapes";
 
 /** Panels across, so that each stays wider than it is high. */
-export function panelsAcross(count: number, w: number, h: number, wish: number): number {
+function panelsAcross(count: number, w: number, h: number, wish: number): number {
   if (wish > 0) return Math.min(count, wish);
   let best = 1;
   let least = Infinity;

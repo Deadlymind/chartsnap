@@ -30,6 +30,9 @@ function known(): typeof calendars {
   return calendars;
 }
 
+/** The place of an English month in the year, short or in full, or -1. */
+export const englishMonth = (word: string) => known().months[0].names.findIndex((names) => names.has(plain(word)));
+
 function placesIn(calendar: Calendar, labels: string[]): number[] | null {
   const places = labels.map((label) => calendar.names.findIndex((names) => names.has(label)));
   return places.includes(-1) ? null : places;

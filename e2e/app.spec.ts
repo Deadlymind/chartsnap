@@ -598,6 +598,12 @@ for (const lang of ["de", "ar"]) {
         await page.waitForFunction((wanted) => document.documentElement.lang === wanted, lang);
         await settle(page, 700);
         expect(await overflow(page), `${at} ${size}`).toEqual([]);
+        if (at === "home" && size === "phone") {
+          // The bars run from left to right in every language, so the numbers under them do too.
+          const places = await page.locator(".ledger input").evaluateAll((cells) => cells.map((cell) => Math.round(cell.getBoundingClientRect().left)));
+          expect(places).toHaveLength(8);
+          expect(places).toEqual([...places].sort((a, b) => a - b));
+        }
         await shoot(page, `chartsnap-${lang}-${size}-${at}`);
       }
     }

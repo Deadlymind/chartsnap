@@ -7,7 +7,7 @@ import { NotesPanel } from "./panels/Notes";
 
 export type Panel = "headline" | "chart" | "look" | "notes";
 
-export const PANELS: { id: Panel; label: string }[] = [
+const PANELS: { id: Panel; label: string }[] = [
   { id: "headline", label: "Headline" },
   { id: "chart", label: "Chart" },
   { id: "look", label: "Look" },

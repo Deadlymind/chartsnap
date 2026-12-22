@@ -17,7 +17,7 @@ export interface Bins {
 }
 
 /** Sorts numbers into equal steps with round edges. */
-export function binValues(values: number[], requested: number): Bins {
+function binValues(values: number[], requested: number): Bins {
   const [min, max] = extent(values);
   if (min === max) return { edges: [min - 0.5, min + 0.5], counts: [values.length], step: 0.5 };
   const k = requested > 0 ? requested : clamp(Math.ceil(Math.log2(values.length)) + 1, 5, 30);

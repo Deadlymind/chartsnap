@@ -65,7 +65,7 @@ export default function PrivacyPage() {
     <div className="page">
       <header>
         <h1>Your numbers stay with you</h1>
-        <p>Last updated: December 22, 2026</p>
+        <p>Last updated: 22 December 2026</p>
       </header>
       <div className="print-run">
         <section>

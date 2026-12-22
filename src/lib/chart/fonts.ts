@@ -3,7 +3,7 @@ import { FONTS } from "./render/context";
 import type { FontId } from "./types";
 
 /** The one family that comes with the app. The others are on nearly every computer already. */
-export const EMBEDDED: FontId = "franklin";
+const EMBEDDED: FontId = "franklin";
 const FAMILY = "Libre Franklin";
 /** The family of the page for Arabic, Bengali and Devanagari letters. */
 export const SCRIPTS = '"Loadout Script"';
@@ -15,7 +15,7 @@ interface Face {
 }
 
 /** True when a character lies in a CSS unicode-range such as "U+0000-00FF, U+0131". */
-export function inRange(code: number, range: string): boolean {
+function inRange(code: number, range: string): boolean {
   if (!range.trim()) return true;
   return range.split(",").some((part) => {
     const match = /U\+([0-9a-f?]+)(?:-([0-9a-f]+))?/i.exec(part.trim());

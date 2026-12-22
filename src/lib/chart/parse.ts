@@ -114,7 +114,7 @@ export function trimGrid(rows: string[][]): Trimmed {
   return { rows: filled.slice(0, MAX_ROWS + 1).map((r) => Array.from({ length: width }, (_, c) => (r[c] ?? "").trim())), total: filled.length, wide };
 }
 
-export const tidyGrid = (rows: string[][]): string[][] => trimGrid(rows).rows;
+const tidyGrid = (rows: string[][]): string[][] => trimGrid(rows).rows;
 
 /** Copied cells or typed text as a table. */
 export const tableOf = (text: string): Trimmed => trimGrid(parseDelimited(text, undefined, false));

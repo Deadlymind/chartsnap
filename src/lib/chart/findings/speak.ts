@@ -91,7 +91,7 @@ export const pointNote = (id: string, category: string, series: number, label: s
 
 /** "doubled", "halved" and friends, or null when a percentage says it better. */
 export type Leap = "nearly doubled" | "doubled" | "more than doubled" | "tripled" | "quadrupled" | "many times" | "halved" | "fell by two thirds";
-export function leap(ratio: number): Leap | null {
+function leap(ratio: number): Leap | null {
   if (ratio >= 1.88 && ratio < 1.96) return "nearly doubled";
   if (ratio >= 1.96 && ratio <= 2.09) return "doubled";
   if (ratio > 2.09 && ratio <= 2.5) return "more than doubled";

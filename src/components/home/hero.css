@@ -379,6 +379,8 @@
     grid-auto-columns: minmax(0, 1fr);
     grid-auto-flow: column;
     border-top: 3px solid var(--ink);
+    /* The bars run from left to right in every language, and so do the cells below them. */
+    direction: ltr;
   }
 
   .ledger tr {

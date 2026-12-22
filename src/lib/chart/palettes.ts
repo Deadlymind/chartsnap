@@ -123,14 +123,14 @@ export const PALETTES: Palette[] = [
 
 export const getPalette = (id: string): Palette => PALETTES.find((p) => p.id === id) ?? PALETTES[0];
 
-export function hexToRgb(hex: string): [number, number, number] {
+function hexToRgb(hex: string): [number, number, number] {
   let h = hex.replace("#", "");
   if (h.length === 3) h = h.split("").map((c) => c + c).join("");
   const n = parseInt(h, 16);
   return Number.isNaN(n) ? [0, 0, 0] : [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
-export const rgbToHex = (r: number, g: number, b: number) =>
+const rgbToHex = (r: number, g: number, b: number) =>
   "#" + [r, g, b].map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, "0")).join("");
 
 export function mix(a: string, b: string, t: number): string {
@@ -146,7 +146,7 @@ export function rampColor(stops: string[], t: number): string {
   return mix(stops[i], stops[i + 1], x - i);
 }
 
-export function luminance(hex: string): number {
+function luminance(hex: string): number {
   const [r, g, b] = hexToRgb(hex).map((v) => {
     const c = v / 255;
     return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);

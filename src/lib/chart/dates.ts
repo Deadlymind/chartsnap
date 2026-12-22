@@ -83,7 +83,7 @@ export function dateTicks(min: number, max: number, count: number): { ticks: num
 export const dateText = (time: number): string => printDate(time, time % DAY === 0 ? "date" : "moment");
 
 /** A date written in figures only, the way databases and spreadsheets hand it over: 2025-03-01. */
-export const inFigures = (raw: string) => /^\d[\d\s./:TZ+-]*$/.test(raw.trim());
+const inFigures = (raw: string) => /^\d[\d\s./:TZ+-]*$/.test(raw.trim());
 
 /** The shortest way to print these dates that still tells them apart. */
 function shapeOf(times: number[]): Shape {

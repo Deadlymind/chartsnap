@@ -1,4 +1,5 @@
 import { locale, plural, t } from "@/i18n";
+import { englishMonth } from "./calendar";
 import { MAX_COLS, MAX_ROWS, buildDataset, type Trimmed } from "./parse";
 import { CHART_TYPES, NUMERIC_X, SEEDED_FIELDS, uid, type Annotation, type ChartDoc, type ChartSpec, type DataState, type Dataset } from "./types";
 
@@ -46,7 +47,6 @@ export function duplicateDoc(doc: ChartDoc): ChartDoc {
 }
 
 const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 // Canonical labels from older saved examples. Only used for untouched sample text.
 const sampleAliases: Record<string, string> = {
   "Search ads convert best for the money": "Search ads brought in the most sign-ups",
@@ -59,10 +59,12 @@ export function sampleText(value: string, lang: string): string {
   if (lang === "en") return sampleAliases[value] ?? value;
   const day = days.indexOf(value);
   if (day >= 0) return new Date(Date.UTC(2025, 0, 6 + day)).toLocaleDateString(lang, { weekday: "long", timeZone: "UTC" });
-  const month = months.indexOf(value.slice(0, 3));
-  if (month >= 0 && /^(?:[A-Za-z]{3})(?: 2025)?$/.test(value)) {
-    return new Date(Date.UTC(2025, month, 1)).toLocaleDateString(lang, {
-      month: "short", year: value.length > 3 ? "numeric" : undefined, timeZone: "UTC",
+  // "Mar", "Mar 2025" and "March 2024".
+  const date = /^([A-Z][a-z]+)(?: (\d{4}))?$/.exec(value);
+  const month = date ? englishMonth(date[1]) : -1;
+  if (date && month >= 0) {
+    return new Date(Date.UTC(Number(date[2] ?? 2025), month, 1)).toLocaleDateString(lang, {
+      month: date[1].length > 3 ? "long" : "short", year: date[2] ? "numeric" : undefined, numberingSystem: "latn", timeZone: "UTC",
     });
   }
   const quarter = /^Q([1-4]) (\d{4})$/.exec(value);
