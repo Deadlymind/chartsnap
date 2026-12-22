@@ -17,7 +17,7 @@ export const faqs: { q: string; a: string }[] = [
   },
   {
     q: "How do I get my data in?",
-    a: "Copy cells from Excel, Google Sheets or Numbers and paste them anywhere on the editor page. You can also open a CSV, TSV, XLSX, XLS or ODS file, drop one on the page, or type straight into the sheet. Tabs, commas, semicolons and pipes are detected automatically, and so is the header row.",
+    a: "Copy cells from Excel, Google Sheets or Numbers and paste them on the front page or anywhere in the editor. You can also open a CSV, TSV, XLSX, XLS or ODS file, drop one on the page, or type straight into the sheet. Tabs, commas, semicolons and pipes are detected automatically, and so is the header row.",
   },
   {
     q: "Does it understand 1.234,5 as well as 1,234.5?",

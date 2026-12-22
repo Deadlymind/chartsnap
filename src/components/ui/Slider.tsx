@@ -26,15 +26,21 @@ export function Slider({ label, value, min, max, step = 1, unit, onChange, disab
       <span className="slider-field">
         <input
           className="input"
+          role="spinbutton"
           inputMode="decimal"
+          autoComplete="off"
           aria-label={label}
+          aria-valuenow={tidy(value)}
+          aria-valuemin={min}
+          aria-valuemax={max}
+          aria-valuetext={unit ? `${tidy(value)} ${unit}` : undefined}
           value={typed ?? String(tidy(value))}
           disabled={disabled}
           onChange={(event) => {
             const text = event.currentTarget.value;
             setTyped(text);
             const next = Number(text.replace(",", "."));
-            if (text.trim() && Number.isFinite(next) && next >= min && next <= max) onChange(next);
+            if (text.trim() && Number.isFinite(next) && next >= min && next <= max) onChange(tidy(fit(next)));
           }}
           onBlur={() => {
             const next = Number((typed ?? "").replace(",", "."));

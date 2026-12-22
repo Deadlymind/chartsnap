@@ -127,7 +127,7 @@ export function Grid({ lit }: { lit: { row: number } | null }) {
   const kept = useMemo(() => (doc.data.filters.length > 0 ? new Set(ds.at) : null), [ds, doc.data.filters]);
   const colours = useMemo(() => swatches(scene, focus !== null && spec.type !== "heatmap"), [scene, focus, spec.type]);
   const names = [...kinds].map((_, col) => ds.columns[col]?.name ?? columnLetter(col));
-  const widths = names.map((name, col) => roomFor(name, data.cells, col, (height > 31 ? 40 : 28) + (colours.has(col) ? 17 : 0)));
+  const widths = names.map((name, col) => roomFor(name, data.cells, col, (height > 31 ? 40 : 28) + (colours.has(col) ? 20 : 0)));
 
   const look = useCallback(() => {
     const box = scroller.current;

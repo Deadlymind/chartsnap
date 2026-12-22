@@ -1,5 +1,5 @@
 import { locale, t } from "@/i18n";
-import { spell } from "../calendar";
+import { spellAll } from "../calendar";
 import { dateNames } from "../dates";
 import { formatValue, honestShare } from "../format";
 import type { DataShape } from "../shape";
@@ -67,15 +67,14 @@ export function speaker(spec: ChartSpec): Speaker {
 
 /** The name of a category as the data knows it. It survives a change of language. */
 export const keyOf = (x: Column | null, row: number) => (x ? (x.keys?.[row] ?? x.raw[row]) : String(row + 1));
-const saidDates = new WeakMap<Column, { lang: string; names: string[] }>();
+const spoken = new WeakMap<Column, { lang: string; names: string[] }>();
 
 /** The name of a category in a sentence: "March" for Mar, "6 January" for 2025-01-06. */
 export function nameOf(x: Column | null, row: number): string {
   if (!x) return String(row + 1);
-  if (x.type !== "date") return spell(x.raw[row]);
-  let said = saidDates.get(x);
-  if (said?.lang !== locale()) saidDates.set(x, (said = { lang: locale(), names: dateNames(x.raw, x.time, "sentence") }));
-  return spell(said.names[row]);
+  let said = spoken.get(x);
+  if (said?.lang !== locale()) spoken.set(x, (said = { lang: locale(), names: spellAll(x.type === "date" ? dateNames(x.raw, x.time, "sentence") : x.raw) }));
+  return said.names[row];
 }
 /** The name of a series in a sentence, without the unit in brackets. */
 export const seriesName = (col: Column) => col.name.replace(/\s*[([][^)\]]*[)\]]\s*$/, "") || col.name;

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, type ClipboardEvent, type CSSProperties, 
 import { t } from "@/i18n";
 import { draw, readDoc, textScaleFor } from "@/lib/chart/draw";
 import { rankFits } from "@/lib/chart/fits";
-import { tableOf } from "@/lib/chart/parse";
+import { isBlank, parseNumber, tableOf } from "@/lib/chart/parse";
 import { handOver } from "@/lib/chart/storage";
 import { switchType } from "@/lib/chart/switch";
 import { thumbnail } from "@/lib/chart/thumb";
@@ -38,6 +38,7 @@ export function Hero() {
 
   const reading = useMemo(() => readDoc(doc, lang), [doc, lang]);
   const { ds, found, spec } = reading;
+  const [months, sales] = ds.columns;
   const headline = spec.title || t("Umbrella sales, month by month");
   const type = spec.type;
   const top = held ?? headroom(ds);
@@ -82,12 +83,12 @@ export function Hero() {
     const { rows } = table;
     if (rows.length === 0 || (rows.length === 1 && rows[0].length === 1)) return;
     event.preventDefault();
-    if (rows[0].length === 1 && rows.length <= ds.columns[1].raw.length - row) setValue(row, ...rows.map(([text]) => text));
+    const column = rows.length <= sales.raw.length - row && rows.every((line) => line.length === 1 && (isBlank(line[0]) || parseNumber(line[0], "dot")));
+    if (column) setValue(row, ...rows.map(([text]) => text));
     else carry(table);
   };
 
   const others = found.filter((f) => f.title !== headline).slice(0, 3);
-  const [months, sales] = ds.columns;
   const texts = doc.data.cells.slice(1).map((line) => line[1]);
   return (
     <section className="hero" aria-labelledby="lead">

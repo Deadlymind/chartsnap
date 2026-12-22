@@ -111,7 +111,7 @@ test.describe("the front page", () => {
     const readings = page.locator(".readings");
     const read = readings.locator("output");
     for (const [written, becomes] of [["1.234,5 €", "1,234.5 €"], ["(20)", "\u221220"], ["14 March 2025", "14 Mar 2025"], ["pigeons", "a name"], ["n/a", "a gap"]]) {
-      await readings.getByRole("textbox").fill(written);
+      await readings.getByRole("textbox", { name: "A number, written your way" }).fill(written);
       await expect(read).toHaveText(becomes);
     }
     const sheets = page.locator(".formats > li");
@@ -172,6 +172,7 @@ test.describe("the front page", () => {
     await expect(month("Apr")).toHaveValue("20");
     await expect(month("May")).toHaveValue("30");
     await expect(month("Jun")).toHaveValue("79");
+    await expect(page.locator(".headline")).not.toHaveText("Umbrella sales doubled after March");
     await page.getByRole("button", { name: "Put the numbers back" }).click();
     await expect(month("Apr")).toHaveValue("81");
     const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.locator(".reader").getByRole("button", { name: "Open file" }).click()]);

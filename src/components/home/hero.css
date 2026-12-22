@@ -350,6 +350,11 @@
     order: 1;
   }
 
+  /* On a slow line the table arrives before the chart that stands above it, so it leaves room. */
+  .desk:not(:has(.picture)) .copy {
+    margin-block-start: 310px;
+  }
+
   .turns {
     order: 2;
   }

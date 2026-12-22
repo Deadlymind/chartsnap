@@ -778,7 +778,7 @@ body:has(.workspace) .top {
   flex: none;
   width: 10px;
   height: 10px;
-  margin-inline-start: 7px;
+  margin-inline: 7px 4px;
 }
 
 .grid thead span {
@@ -803,7 +803,7 @@ body:has(.workspace) .top {
 
 .grid thead input {
   flex: 1;
-  padding-inline: 7px 2px;
+  padding-inline: 4px;
   font-weight: 700;
   text-overflow: ellipsis;
 }
@@ -1436,8 +1436,8 @@ body:has(.workspace) .top {
     display: flex;
     flex-direction: column;
     height: auto;
-    min-height: calc(100dvh - 56px);
-    padding-block-end: calc(62px + env(safe-area-inset-bottom));
+    min-height: calc(100dvh - 52px);
+    padding-block-end: calc(61px + env(safe-area-inset-bottom));
   }
 
   /* The name scrolls away, the buttons below it stay. */

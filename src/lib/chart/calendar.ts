@@ -62,15 +62,24 @@ export function labelsInOrder(labels: string[]): boolean {
   return time.slice(1).every((v, k) => v > time[k]);
 }
 
-/** "Mar" is fine on an axis, but a headline says "March". */
-export function spell(name: string): string {
-  const match = /^(\p{L}{3,9})\.?(?=$|\s+\d)/u.exec(name.trim());
-  if (!match) return name;
-  for (const calendar of [...known().months, ...known().days]) {
-    const at = calendar.names.findIndex((names) => names.has(plain(match[1])));
-    if (at >= 0) return calendar.long[at] + name.trim().slice(match[0].length);
+/**
+ * "Mar" is fine on an axis, but a headline says "March", and says it in the language of the page.
+ * The labels decide together: "Jan" among Ada and Chidi is a person, and "mar" among lun and mer is a Tuesday.
+ */
+export function spellAll(labels: string[]): string[] {
+  const words = labels.map((label) => /^(\p{L}{2,12})\.?(?=$|\s+\d)/u.exec(label.trim()));
+  let best: { places: number[]; long: string[]; hits: number } | null = null;
+  for (const calendars of [known().months, known().days]) {
+    for (const calendar of calendars) {
+      const places = words.map((word) => (word ? calendar.names.findIndex((names) => names.has(plain(word[1]))) : -1));
+      const hits = places.filter((at) => at >= 0).length;
+      if (hits > (best?.hits ?? 0)) best = { places, long: calendars[calendars.length - 1].long, hits };
+    }
   }
-  return name;
+  const filled = labels.filter((label) => label.trim() !== "").length;
+  if (!best || best.hits < filled * 0.6) return labels;
+  const { places, long } = best;
+  return labels.map((label, i) => (places[i] < 0 ? label : long[places[i]] + label.trim().slice(words[i]?.[0].length)));
 }
 
 const TIMES = /^(?:before|after|then|now|start|end|last|this|previous|current|old|new)\b/i;
