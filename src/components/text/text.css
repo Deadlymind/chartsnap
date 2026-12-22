@@ -23,6 +23,10 @@
   font-size: 1.125rem;
 }
 
+.page > header a {
+  white-space: nowrap;
+}
+
 .letters {
   columns: 3 300px;
   column-gap: clamp(28px, 3.4vw, 52px);

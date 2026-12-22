@@ -4,7 +4,7 @@ import { labelsInOrder } from "../calendar";
 import { extent } from "../stats";
 import { el, truncate, type SvgNode } from "../svg";
 import { annotate } from "./annotate";
-import { addHit, fmtChange, fmtData, fmtFull, label, layer, toneOf, type Ctx, type Prepared } from "./context";
+import { addHit, fmtChange, fmtData, fmtFull, label, layer, printed, toneOf, type Ctx, type Prepared } from "./context";
 import { emptyState, frame } from "./frame";
 import { clamp, spread, type Rect } from "./shapes";
 
@@ -54,7 +54,8 @@ export function drawSlope(c: Ctx, P: Prepared): void {
     emptyState(c, t("A slope chart needs two number columns, or a list of dates with at least two rows."));
     return;
   }
-  const heads = overTime ? [P.categories[start], P.categories[end]] : [first.name, last.name];
+  const when = overTime ? printed(P) : [];
+  const heads = overTime ? [when[start], when[end]] : [first.name, last.name];
   if (!overTime && P.series.length > 2) c.warnings.push(t('A slope chart shows two columns: "{first}" and "{last}".', { first: first.name, last: last.name }));
 
   const fr = frame(c, { items: [], pos: "none" });

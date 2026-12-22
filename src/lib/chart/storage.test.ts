@@ -58,6 +58,16 @@ it("saved charts come back as they were", () => {
   expect(kept.size).toBe(0);
 });
 
+it("a chart remembers what its headline was written for, and forgets what makes no sense", () => {
+  const bakery = findSample("bakery");
+  if (!bakery) throw new Error("The sample is gone.");
+  const { spec, ...rest } = sampleDoc(bakery);
+  expect(spec.checked?.view).toContain(spec.type);
+  expect(normalizeDoc(JSON.parse(JSON.stringify({ ...rest, spec })))?.spec.checked).toEqual(spec.checked);
+  for (const junk of [5, "facts", {}, { view: 1, sum: "", said: {}, figures: [] }]) expect(normalizeDoc({ ...rest, spec: { ...spec, checked: junk } })?.spec.checked).toBeUndefined();
+  expect(normalizeDoc({ ...rest, spec: { ...spec, checked: { view: "", sum: "", said: { "lead:1": { way: 5 } }, figures: [] } } })?.spec.checked?.said).toEqual({});
+});
+
 describe("a chart on its way from the front page", () => {
   it("arrives once", () => {
     handOver(doc);

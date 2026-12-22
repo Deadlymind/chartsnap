@@ -78,11 +78,12 @@ export function formatValue(v: number, nf: NumberFormat, opts: FormatOptions): s
   return `${sign}${opts.prefix ?? ""}${grouped}${frac ? D + frac : ""}${suffix}${opts.suffix ?? ""}`;
 }
 
-export function niceStep(raw: number): number {
-  if (!(raw > 0) || !Number.isFinite(raw)) return 1;
+/** The next round step: 1, 2, 2.5, 5 or 10 of the size that is needed. Whole things are never counted in halves. */
+export function niceStep(raw: number, whole = false): number {
+  if (!(raw > 0) || !Number.isFinite(raw) || (whole && raw < 1)) return 1;
   const pow = Math.pow(10, Math.floor(Math.log10(raw)));
   const f = raw / pow;
-  const nice = f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10;
+  const nice = f <= 1 ? 1 : f <= 2 || (whole && pow === 1 && f <= 2.5) ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10;
   return nice * pow;
 }
 
@@ -96,7 +97,7 @@ export interface Scale {
 }
 
 /** Round axis bounds and ticks that cover [min, max] with about `target` intervals. */
-export function niceScale(min: number, max: number, target: number): Scale {
+export function niceScale(min: number, max: number, target: number, whole = false): Scale {
   if (!Number.isFinite(min) || !Number.isFinite(max)) [min, max] = [0, 1];
   if (min === max) {
     if (min === 0) max = 1;
@@ -104,7 +105,7 @@ export function niceScale(min: number, max: number, target: number): Scale {
     else max = 0;
   }
   // Close to the limits of a double (1e15 and 1e15 + 1) the step has to stay large enough to be told apart.
-  const step = niceStep(Math.max((max - min) / Math.max(1, target), Math.max(Math.abs(min), Math.abs(max)) * 1e-9));
+  const step = niceStep(Math.max((max - min) / Math.max(1, target), Math.max(Math.abs(min), Math.abs(max)) * 1e-9), whole);
   const lo = clean(Math.floor(min / step + 1e-9) * step);
   const hi = clean(Math.ceil(max / step - 1e-9) * step);
   const ticks: number[] = [];
@@ -113,11 +114,12 @@ export function niceScale(min: number, max: number, target: number): Scale {
 }
 
 /** Pins one or both ends of a scale and keeps round ticks between them. */
-export function pinScale(scale: Scale, min: number | null, max: number | null, target: number): Scale {
+export function pinScale(scale: Scale, min: number | null, max: number | null, target: number, whole = false): Scale {
   const lo = min ?? scale.min;
   const hi = max ?? scale.max;
   if (!(hi > lo) || (lo === scale.min && hi === scale.max)) return scale;
-  const step = niceStep((hi - lo) / Math.max(1, target));
+  // Between 0.2 and 0.8 there is no whole number to stand on.
+  const step = niceStep((hi - lo) / Math.max(1, target), whole && hi - lo >= 2);
   const ticks: number[] = [];
   for (let i = Math.ceil(lo / step - 1e-9); i * step <= hi + step * 1e-9; i++) ticks.push(clean(i * step));
   return { min: lo, max: hi, step, ticks };

@@ -41,6 +41,14 @@ describe("axes", () => {
     expect(niceScale(0, 92, 5).ticks).toEqual([0, 20, 40, 60, 80, 100]);
   });
 
+  it("counts whole things in whole steps", () => {
+    expect(niceScale(0, 9, 4).ticks).toEqual([0, 2.5, 5, 7.5, 10]);
+    expect(niceScale(0, 9, 4, true).ticks).toEqual([0, 2, 4, 6, 8, 10]);
+    expect(niceScale(0, 1, 5, true).ticks).toEqual([0, 1]);
+    expect(niceScale(0, 95, 4, true).ticks).toEqual([0, 25, 50, 75, 100]);
+    expect(pinScale(niceScale(0, 3, 4, true), 0.2, 0.8, 3, true).ticks.length).toBeGreaterThan(1);
+  });
+
   it("survives numbers that are not finite", () => {
     expect(niceScale(Number.NaN, Infinity, 5).ticks.every(Number.isFinite)).toBe(true);
     expect(niceScaleFixed(-Infinity, 3, 4).ticks).toHaveLength(5);

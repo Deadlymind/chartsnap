@@ -58,5 +58,10 @@ export function switchType(spec: ChartSpec, ds: Dataset, next: ChartType): Parti
       if (next === "combo") patch.lineSeries = [more[0].index];
     }
   }
+  // Minutes and decisions on one scale would leave one of them flat on the floor.
+  if (next === "multiples") {
+    const shown = (patch.series ?? spec.series).map((i) => ds.columns[i]).filter((c) => c?.type === "number");
+    patch.sameScale = shown.every((c) => comparable(shown[0], c));
+  }
   return patch;
 }

@@ -1,5 +1,6 @@
 import { buildDataset, importGrid, parseDelimited, suggestMapping } from "./parse";
 import { AUTO_STORY } from "./document";
+import { factsOf, findStories } from "./findings";
 import { SEEDED_FIELDS, defaultSpec, uid, type ChartDoc, type ChartSpec } from "./types";
 
 export interface Sample {
@@ -358,16 +359,17 @@ Ost;742.905,80 €;861.330,40 €`,
 /** Builds a ready-to-edit chart from a sample. */
 export function sampleDoc(sample: Sample): ChartDoc {
   const data = importGrid(parseDelimited(sample.text));
-  const mapping = suggestMapping(buildDataset(data));
+  const ds = buildDataset(data);
   data.seeded = data.cells.map((row) => row.map((v) => /^[^\d$]/u.test(v) && !/^S\d+$/.test(v)));
-  return {
-    id: uid(), name: sample.name, seededName: true, updatedAt: Date.now(), data,
-    spec: {
-      ...defaultSpec(), ...mapping, ...sample.spec,
-      seeded: Object.fromEntries(SEEDED_FIELDS.map((field) => [field, !!sample.spec[field]])),
-      annotations: (sample.spec.annotations ?? []).map((a) => ({ ...a, seeded: true })),
-    },
+  const spec: ChartSpec = {
+    ...defaultSpec(),
+    ...suggestMapping(ds),
+    ...sample.spec,
+    seeded: Object.fromEntries(SEEDED_FIELDS.map((field) => [field, !!sample.spec[field]])),
+    annotations: (sample.spec.annotations ?? []).map((a) => ({ ...a, seeded: true })),
   };
+  if (spec.title) spec.checked = factsOf(spec.title, spec, ds, findStories(ds, spec));
+  return { id: uid(), name: sample.name, seededName: true, updatedAt: Date.now(), data, spec };
 }
 
 export const findSample = (id: string | null | undefined) => SAMPLES.find((s) => s.id === id);

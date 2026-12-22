@@ -2,7 +2,8 @@ import { t } from "@/i18n";
 import { dateTicks } from "../dates";
 import { niceScale, niceStep, pinScale, type Scale } from "../format";
 import { el, truncate, wrapText, type SvgNode } from "../svg";
-import { label, type Ctx, type Prepared, type Unit } from "./context";
+import { label, printed, type Ctx, type Prepared, type Unit } from "./context";
+import type { Column } from "../types";
 import { clamp, type Rect } from "./shapes";
 
 export const PERCENT: Scale = { min: 0, max: 100, step: 25, ticks: [0, 25, 50, 75, 100] };
@@ -15,10 +16,13 @@ export function softZero(min: number, max: number, force: boolean): [number, num
   return [min, max];
 }
 
-export const scaleFor = (min: number, max: number, forceZero: boolean, target: number): Scale => niceScale(...softZero(min, max, forceZero), target);
+/** Umbrellas are counted in ones, so their axis has no halves. */
+export const countsWhole = (cols: Column[]) => cols.every((col) => col.decimals === 0);
+
+export const scaleFor = (min: number, max: number, forceZero: boolean, target: number, whole: boolean): Scale => niceScale(...softZero(min, max, forceZero), target, whole);
 
 /** The value axis with the limits set by hand, if they make sense for this chart. */
-export function valueScale(c: Ctx, lo: number, hi: number, o: { zero: boolean; target: number; bars: boolean }): Scale {
+export function valueScale(c: Ctx, lo: number, hi: number, o: { zero: boolean; target: number; bars: boolean; whole: boolean }): Scale {
   const { spec } = c;
   let { axisMin, axisMax } = spec;
   if (o.bars && !spec.cut && ((axisMin !== null && axisMin > 0) || (axisMax !== null && axisMax < 0))) {
@@ -26,7 +30,7 @@ export function valueScale(c: Ctx, lo: number, hi: number, o: { zero: boolean; t
     if (axisMin !== null && axisMin > 0) axisMin = null;
     if (axisMax !== null && axisMax < 0) axisMax = null;
   }
-  const scale = pinScale(scaleFor(lo, hi, o.zero && !spec.cut, o.target), axisMin, axisMax, o.target);
+  const scale = pinScale(scaleFor(lo, hi, o.zero && !spec.cut, o.target, o.whole), axisMin, axisMax, o.target, o.whole);
   if (!spec.cut && (lo < scale.min || hi > scale.max)) c.warnings.push(t("Some values lie beyond the limits of the axis and are cut off."));
   return scale;
 }
@@ -107,7 +111,7 @@ export interface XPlan {
 /** Chooses how to print the names: in one line, wrapped, thinned out, or turned when nothing else fits. */
 export function planNames(c: Ctx, P: Prepared, band: number, o: { bars: boolean; continuous: boolean; bounds: [number, number]; at?: (v: number) => number }): XPlan {
   const { fs } = c;
-  const names = P.categories;
+  const names = printed(P);
   const n = names.length;
   const widths = names.map((name) => c.measure(name, fs));
   const widest = widths.reduce((most, w) => Math.max(most, w), 0);
@@ -134,7 +138,7 @@ export function planNames(c: Ctx, P: Prepared, band: number, o: { bars: boolean;
       const dates = dateTicks(min, max, count);
       return { ...flat, labels: () => dates.ticks.map((time) => ({ x: place(at(time), c.measure(dates.text(time), fs)), lines: [dates.text(time)], i: -1 })) };
     }
-    const step = niceStep((max - min) / count);
+    const step = niceStep((max - min) / count, xs.every(Number.isInteger));
     const ticks: number[] = [];
     for (let k = Math.ceil(min / step - 1e-9); k * step <= max + step * 1e-9; k++) ticks.push(Number((k * step).toPrecision(12)));
     if (ticks.length >= 2) return { ...flat, labels: () => ticks.map((v) => ({ x: place(at(v), c.measure(String(v), fs)), lines: [String(v)], i: -1 })) };

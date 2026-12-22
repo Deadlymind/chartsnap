@@ -4,7 +4,7 @@ import { colorCount, isCategorical } from "../palettes";
 import { chartTypeName, formatList, rowCount } from "../presentation";
 import { el, type Measure } from "../svg";
 import { SINGLE_SERIES, type ChartSpec, type Dataset } from "../types";
-import { FONTS, fmtFull, makeCtx, prepare, type Prepared, type Scene, type Ctx } from "./context";
+import { FONTS, fmtFull, inFull, makeCtx, prepare, type Prepared, type Scene, type Ctx } from "./context";
 import { emptyState } from "./frame";
 import { drawHeatmap } from "./heatmap";
 import { drawHistogram } from "./histogram";
@@ -50,7 +50,7 @@ function describe(c: Ctx, P: Prepared): string {
     }
   }
   const name = (at: Place) =>
-    `${P.categories[at.i]}${shown.length > 1 ? `, ${shown[at.s].name}` : ""}: ${fmtFull(c, at.v, shown[at.s].col)}`;
+    `${inFull(P, at.i)}${shown.length > 1 ? `, ${shown[at.s].name}` : ""}: ${fmtFull(c, at.v, shown[at.s].col)}`;
   if (!high || !low || spec.type === "histogram") return text;
   return `${text} ${t("Highest: {high}. Lowest: {low}.", { high: name(high), low: name(low) })}`;
 }

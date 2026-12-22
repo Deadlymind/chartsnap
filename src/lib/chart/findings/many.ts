@@ -49,9 +49,10 @@ export function raceFindings(shape: DataShape, say: Speaker): Finding[] {
       const vars = { a: seriesName(cols[a]), b: seriesName(cols[b]), category };
       out.push({
         id: "cross",
-        title: shape.daily ? t("{a} overtook {b} on {category}", vars) : t("{a} overtook {b} in {category}", vars),
+        title: { in: t("{a} overtook {b} in {category}", vars), on: t("{a} overtook {b} on {category}", vars), at: t("{a} overtook {b} at {category}", vars) }[shape.when],
         proof: t("{a} stood at {valueA}, {b} at {valueB}.", { ...vars, valueA: say.value(values[a][at], cols[a]), valueB: say.value(values[b][at], cols[b]) }),
         score: best.score,
+        way: keyOf(shape.x, rows[at]),
         focus: { series: [cols[a].index, cols[b].index], keys: [] },
         notes: [pointNote("cross", keyOf(shape.x, rows[at]), cols[a].index, category)],
       });
@@ -67,6 +68,7 @@ export function raceFindings(shape: DataShape, say: Speaker): Finding[] {
         title: after > before ? t("The gap between {a} and {b} grew to {value}", vars) : t("The gap between {a} and {b} shrank to {value}", vars),
         proof: t("At the start, {category}, it was {before}.", { before: say.value(before, cols[a]), category: nameOf(shape.x, rows[0]) }),
         score: 52,
+        way: after > before ? "up" : "down",
         focus: { series: [cols[a].index, cols[b].index], keys: [] },
         notes: [],
       });
@@ -82,6 +84,7 @@ export function raceFindings(shape: DataShape, say: Speaker): Finding[] {
       title: all && shape.ordered ? t("{series} led from start to finish", { series }) : t("{series} led in {count} of {total}", { series, count: leads[leader], total: rows.length }),
       proof: cols.length === 2 ? t("Compared with {other} row by row.", { other: seriesName(cols[1 - leader]) }) : t("Compared row by row."),
       score: all ? 48 : 40,
+      way: all ? "all" : undefined,
       focus: { series: [cols[leader].index], keys: [] },
       notes: [],
     });
@@ -113,6 +116,7 @@ export function pairFindings(shape: DataShape, say: Speaker, type: ChartSpec["ty
       title: lone.after < lone.before ? t("Only {category} went down", { category }) : t("Only {category} went up", { category }),
       proof: proof(lone),
       score: 78,
+      way: lone.after < lone.before ? "down" : "up",
       focus: { series: [], keys: keys([lone]) },
       notes: [],
     });
@@ -124,6 +128,7 @@ export function pairFindings(shape: DataShape, say: Speaker, type: ChartSpec["ty
       title: ups.length === total ? t("All {total} went up from {from} to {to}", { total, ...names }) : t("All {total} went down from {from} to {to}", { total, ...names }),
       proof: t("Compared row by row."),
       score: 64,
+      way: ups.length === total ? "up" : "down",
       focus: { series: [to.index], keys: [] },
       notes: [],
     });
@@ -135,6 +140,7 @@ export function pairFindings(shape: DataShape, say: Speaker, type: ChartSpec["ty
       title: up ? t("{count} of {total} went up from {from} to {to}", { count: list.length, total, ...names }) : t("{count} of {total} went down from {from} to {to}", { count: list.length, total, ...names }),
       proof: t("Compared row by row."),
       score: 56,
+      way: `${up ? "up" : "down"} ${list.length}`,
       focus: { series: [], keys: keys(list) },
       notes: [],
     });
@@ -220,8 +226,8 @@ export function linkFindings(ds: Dataset, spec: ChartSpec, shape: DataShape, say
     const vars = { x: seriesName(x), y: seriesName(col) };
     const focus = { series: [col.index], keys: [] };
     const proof = t("Correlation {r} over {count} points, where 1 is a perfect line and 0 is no link.", { r: formatValue(line.r, { ...spec.number, prefix: "", suffix: "" }, { decimals: 2, compact: false }), count: rows.length });
-    if (strength >= 0.5) out.push({ id: `link:${col.index}`, title: line.r > 0 ? t("{y} rose with {x}", vars) : t("{y} fell as {x} rose", vars), proof, score: 44 + 44 * strength, focus, notes: [] });
-    else if (strength < 0.3) out.push({ id: `link:${col.index}`, title: t("No clear link between {x} and {y}", vars), proof, score: 60, focus, notes: [] });
+    if (strength >= 0.5) out.push({ id: `link:${col.index}`, title: line.r > 0 ? t("{y} rose with {x}", vars) : t("{y} fell as {x} rose", vars), proof, score: 44 + 44 * strength, way: line.r > 0 ? "up" : "down", focus, notes: [] });
+    else if (strength < 0.3) out.push({ id: `link:${col.index}`, title: t("No clear link between {x} and {y}", vars), proof, score: 60, way: "none", focus, notes: [] });
     const rest = ys.map((y, i) => y - (line.intercept + line.slope * xs[i]));
     const spread = Math.sqrt(mean(rest.map((v) => v * v)));
     if (!label || spread === 0) continue;
@@ -234,6 +240,7 @@ export function linkFindings(ds: Dataset, spec: ChartSpec, shape: DataShape, say
       title: rest[far] > 0 ? t("{name} beat the trend by {value}", { name, value: say.value(Math.round(rest[far]), col) }) : t("{name} fell short of the trend by {value}", { name, value: say.value(Math.round(-rest[far]), col) }),
       proof: t("The trend line expects {expected}. The real value is {value}.", { expected: say.value(Math.round(ys[far] - rest[far]), col), value: say.value(ys[far], col) }),
       score: 70,
+      way: rest[far] > 0 ? "up" : "down",
       focus: { series: [col.index], keys: [key] },
       notes: [],
     });

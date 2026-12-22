@@ -1,4 +1,5 @@
 import { t } from "@/i18n";
+import { dateNames } from "../dates";
 import { formatValue, stepDecimals, type Scale } from "../format";
 import { accentColor, quietColor, quietLine, seriesColors } from "../palettes";
 import { el, textEl, type Measure, type SvgNode } from "../svg";
@@ -168,6 +169,7 @@ export interface LabelOptions {
   fill?: string;
   anchor?: "start" | "middle" | "end";
   rotate?: number;
+  style?: string;
 }
 
 export const startsRTL = (text: string) => /^[^\p{L}]*[\p{Script=Arabic}\p{Script=Hebrew}]/u.test(text);
@@ -185,6 +187,7 @@ export function label(c: Ctx, text: string, x: number, y: number, o: LabelOption
     "font-size": o.size ?? c.fs,
     "font-weight": o.weight && o.weight !== 400 ? o.weight : undefined,
     fill: o.fill ?? c.ink.ink2,
+    style: o.style,
     "text-anchor": anchor && anchor !== "start" ? anchor : undefined,
     transform: o.rotate ? `rotate(${o.rotate} ${Math.round(x * 100) / 100} ${Math.round(y * 100) / 100})` : undefined,
   });
@@ -248,6 +251,19 @@ export function prepare(c: Ctx, sortable: boolean): Prepared {
       values: rows.map((r) => col.num[r]),
     })),
   };
+}
+
+/** The names as they stand on the chart. `categories` keeps them as they stand in the table, because everything is found by those. */
+export const printed = (P: Pick<Prepared, "categories" | "xNum" | "xKind">): string[] => (P.xKind === "date" ? dateNames(P.categories, P.xNum) : P.categories);
+
+const fullNames = new WeakMap<Prepared, string[]>();
+
+/** One name in full, for a tooltip or a description: 7 Jan 2025 where the axis says 7 Jan. */
+export function inFull(P: Prepared, i: number): string {
+  if (P.xKind !== "date") return P.categories[i];
+  let names = fullNames.get(P);
+  if (!names) fullNames.set(P, (names = dateNames(P.categories, P.xNum, "full")));
+  return names[i];
 }
 
 /** The colour of one mark: its series colour, or the accent and the quiet tone when the chart has a focus. */

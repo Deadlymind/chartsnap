@@ -74,10 +74,14 @@ export function ChartPanel() {
               const asLine = lines.includes(col.index);
               return (
                 <li key={col.index}>
-                  <label>
-                    <input type={single ? "radio" : "checkbox"} name="series" className="check" checked={on} disabled={alone && !single} title={alone && !single ? "One column has to stay on the chart." : undefined} onChange={(event) => toggle(col.index, event.currentTarget.checked)} />
-                    <span translate="no">{col.name}</span>
-                  </label>
+                  {candidates.length === 1 && on ? (
+                    <strong translate="no">{col.name}</strong>
+                  ) : (
+                    <label>
+                      <input type={single ? "radio" : "checkbox"} name="series" className="check" checked={on} disabled={alone && !single} onChange={(event) => toggle(col.index, event.currentTarget.checked)} />
+                      <span translate="no">{col.name}</span>
+                    </label>
+                  )}
                   {on && type === "combo" ? (
                     <select
                       className="select"
@@ -99,6 +103,7 @@ export function ChartPanel() {
               );
             })}
           </ul>
+          {!single && candidates.length > 1 && plotted.length === 1 ? <p className="hint">One column has to stay on the chart.</p> : null}
         </fieldset>
         {type === "bubble" ? (
           <Select

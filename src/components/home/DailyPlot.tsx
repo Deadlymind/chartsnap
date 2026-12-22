@@ -7,7 +7,7 @@ import type { Size } from "../chart/useSize";
 import "./daily.css";
 
 /** The articles on the page, with the room each chart gets on a wide screen. */
-const PAGE: { id: string; start: Size; px?: number }[] = [
+const PAGE: { id: string; start: Size; px?: number; colors?: ChartSpec["colors"] }[] = [
   { id: "revenue", start: { width: 720, height: 560 }, px: 15 },
   { id: "lunch", start: { width: 440, height: 300 } },
   { id: "channels", start: { width: 440, height: 250 } },
@@ -16,7 +16,8 @@ const PAGE: { id: string; start: Size; px?: number }[] = [
   { id: "tickets", start: { width: 480, height: 330 } },
   { id: "budget", start: { width: 680, height: 330 } },
   { id: "drinks", start: { width: 360, height: 290 } },
-  { id: "survey", start: { width: 360, height: 290 } },
+  // Nobody takes sides in the middle, so the middle is grey.
+  { id: "survey", start: { width: 360, height: 290 }, colors: { 1: "var(--s1)", 2: "var(--quiet)", 3: "var(--s2)" } },
   { id: "scores", start: { width: 360, height: 290 } },
 ];
 
@@ -49,7 +50,7 @@ export function DailyPlot() {
           <h2 id="daily">The Daily Plot</h2>
           <p>Every chart on this page is live. Choose one, and it opens in the editor with its numbers.</p>
         </header>
-        {PAGE.map(({ id, start, px }) => {
+        {PAGE.map(({ id, start, px, colors }) => {
           const sample = SAMPLES.find((s) => s.id === id);
           if (!sample) return null;
           const kind = CHART_TYPES.find((type) => type.id === sample.spec.type);
@@ -60,7 +61,7 @@ export function DailyPlot() {
               </h3>
               <p>{sample.spec.subtitle}</p>
               <div className="plate" style={{ "--h": `${start.height}px` } as React.CSSProperties}>
-                <FitChart doc={sampleDoc(sample)} patch={BARE} start={start} px={px ?? 12.5} />
+                <FitChart doc={sampleDoc(sample)} patch={colors ? { ...BARE, colors } : BARE} start={start} px={px ?? 12.5} />
               </div>
               <small>{kind?.label}</small>
             </article>

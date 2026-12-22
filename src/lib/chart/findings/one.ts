@@ -3,7 +3,7 @@ import type { DataShape } from "../shape";
 import { ascending, extent, findOutliers, findShift, fitLine, longestRun, mean, median, quantile, sum } from "../stats";
 import { runningSteps } from "../steps";
 import type { ChartSpec, Dataset, Focus } from "../types";
-import { isPercent, keyOf, nameOf, pointNote, sayShift, sayTrend, seriesName, type Finding, type Speaker, type Walk } from "./speak";
+import { isPercent, keyOf, nameOf, pointNote, sayShift, sayTrend, seriesName, wayOf, type Finding, type Speaker, type Walk } from "./speak";
 
 /** What one series says about itself. Categories in a row first, then names without an order. */
 
@@ -27,6 +27,7 @@ export function shiftFinding(shape: DataShape, w: Walk, say: Speaker): Finding |
     title: sayShift(say, col, category, before, after),
     proof: t("The average was {before} up to {category} and {after} from then on.", { before: old, after: now, category }),
     score: 50 + 45 * cut.r2 * strength,
+    ...wayOf(before, after),
     focus: { series: [col.index], keys: w.rows.slice(cut.at).map((r) => keyOf(shape.x, r)) },
     notes: [
       { id: `before:${col.index}`, kind: "mean", told: true, series: col.index, from: key(0), to: key(cut.at - 1), label: t("Average {value}", { value: old }) },
@@ -53,6 +54,7 @@ export function trendFinding(shape: DataShape, w: Walk, say: Speaker): Finding |
       title: t("{series} barely moved between {from} and {to}", { series: seriesName(col), from, to }),
       proof: t("Every value lies between {low} and {high}.", { low: say.value(low, col), high: say.value(high, col) }),
       score: 58,
+      way: "flat",
       focus,
       notes: [],
     };
@@ -67,6 +69,7 @@ export function trendFinding(shape: DataShape, w: Walk, say: Speaker): Finding |
     title: sayTrend(say, col, from, to, first, last),
     proof: t("From {first} to {last}. A straight line explains {percent} of the movement.", { first: say.value(first, col), last: say.value(last, col), percent: say.percent(line.r2) }),
     score: 40 + 40 * line.r2 * strength,
+    ...wayOf(first, last),
     focus,
     notes: [pointNote(`last:${col.index}`, keyOf(shape.x, w.rows[n - 1]), col.index, change)],
   };
@@ -88,12 +91,12 @@ export function stepFindings(shape: DataShape, w: Walk, say: Speaker): Finding[]
     const row = w.rows[at + 1];
     const vars = { category: nameOf(shape.x, row), change: say.change(steps[at], col) };
     const key = keyOf(shape.x, row);
-    let title: string;
-    if (up) title = shape.daily ? t("The biggest jump came on {category}: {change}", vars) : t("The biggest jump came in {category}: {change}", vars);
-    else title = shape.daily ? t("The biggest drop came on {category}: {change}", vars) : t("The biggest drop came in {category}: {change}", vars);
+    const title = up
+      ? { in: t("The biggest jump came in {category}: {change}", vars), on: t("The biggest jump came on {category}: {change}", vars), at: t("The biggest jump came at {category}: {change}", vars) }
+      : { in: t("The biggest drop came in {category}: {change}", vars), on: t("The biggest drop came on {category}: {change}", vars), at: t("The biggest drop came at {category}: {change}", vars) };
     out.push({
       id: `${up ? "jump" : "drop"}:${col.index}`,
-      title,
+      title: title[shape.when],
       proof: t("{series} went from {before} to {after}. The usual step is {usual}.", { series: seriesName(col), before: say.value(w.values[at], col), after: say.value(w.values[at + 1], col), usual: say.value(usual, col, 1) }),
       score: 38 + 22 * Math.min(1, usual > 0 ? Math.abs(steps[at]) / usual / 8 : 1),
       focus: { series: [col.index], keys: [key] },
@@ -108,6 +111,7 @@ export function stepFindings(shape: DataShape, w: Walk, say: Speaker): Finding[]
       title: run.up ? t("{series} rose without a break from {from} to {to}", vars) : t("{series} fell without a break from {from} to {to}", vars),
       proof: t("{count} steps in a row went the same way.", { count: run.to - run.from }),
       score: 34 + 32 * ((run.to - run.from) / (n - 1)),
+      way: run.up ? "up" : "down",
       focus: { series: [col.index], keys: w.rows.slice(run.from, run.to + 1).map((r) => keyOf(shape.x, r)) },
       notes: [],
     });
@@ -126,12 +130,12 @@ export function peakFindings(shape: DataShape, w: Walk, say: Speaker): Finding[]
     const row = w.rows[w.values.indexOf(value)];
     const key = keyOf(shape.x, row);
     const vars = { series: seriesName(col), category: nameOf(shape.x, row), value: say.value(value, col) };
-    let title: string;
-    if (top) title = shape.daily ? t("{series} peaked on {category} at {value}", vars) : t("{series} peaked in {category} at {value}", vars);
-    else title = shape.daily ? t("{series} hit a low on {category} at {value}", vars) : t("{series} hit a low in {category} at {value}", vars);
+    const title = top
+      ? { in: t("{series} peaked in {category} at {value}", vars), on: t("{series} peaked on {category} at {value}", vars), at: t("{series} peaked at {category} with {value}", vars) }
+      : { in: t("{series} hit a low in {category} at {value}", vars), on: t("{series} hit a low on {category} at {value}", vars), at: t("{series} hit a low at {category} with {value}", vars) };
     return {
       id: `${top ? "peak" : "low"}:${col.index}`,
-      title,
+      title: title[shape.when],
       proof: t("The middle value is {middle}.", { middle: say.value(middle, col, 1) }),
       score: (top ? 34 : 24) + 16 * (Math.abs(value - middle) / (high - low)),
       focus: { series: [col.index], keys: [key] },
@@ -152,10 +156,11 @@ export function rankFindings(shape: DataShape, w: Walk, say: Speaker, type: Char
   const one = (key: string): Focus => ({ series: [col.index], keys: [key] });
   if (top.value > second.value) {
     const lead = second.value > 0 ? top.value / second.value - 1 : 0;
+    const ahead = { second: second.name, value: say.value(second.value, col), percent: say.percent(lead), times: say.times(lead + 1) };
     out.push({
       id: `lead:${col.index}`,
       title: t("{category} came out on top with {value}", { category: top.name, value: say.value(top.value, col) }),
-      proof: lead > 0 ? t("{percent} more than {second}, which came second.", { percent: say.percent(lead), second: second.name }) : t("{second} came second with {value}.", { second: second.name, value: say.value(second.value, col) }),
+      proof: lead >= 1 ? t("{times} times as much as {second}, which came second.", ahead) : lead > 0 ? t("{percent} more than {second}, which came second.", ahead) : t("{second} came second with {value}.", ahead),
       score: 50 + 22 * Math.min(1, lead),
       focus: one(top.key),
       notes: [],
@@ -170,6 +175,7 @@ export function rankFindings(shape: DataShape, w: Walk, say: Speaker, type: Char
       title: t("{category} made up {percent} of the total", { category: top.name, percent: say.percent(share) }),
       proof: t("{value} of {total}.", { value: say.value(top.value, col), total: say.value(total, col) }),
       score: 36 + 46 * Math.min(1, share / 0.6) + (round ? 12 : 0),
+      much: share,
       focus: one(top.key),
       notes: [],
     });
@@ -228,6 +234,7 @@ export function outlierFinding(shape: DataShape, w: Walk, say: Speaker): Finding
     title: t("{category} stood out at {value}", { category: nameOf(shape.x, row), value }),
     proof: t("The middle value is {middle}. This one lies {score} times the usual distance away from it.", { middle: say.value(median(w.values), col, 1), score: say.times(Math.abs(found.score)) }),
     score: 46 + Math.min(24, Math.abs(found.score) * 1.6),
+    way: found.score > 0 ? "up" : "down",
     focus: { series: [col.index], keys: [key] },
     notes: [pointNote(`outlier:${col.index}`, key, col.index, value)],
   };
@@ -283,6 +290,7 @@ export function spreadFindings(ds: Dataset, shape: DataShape, say: Speaker): Fin
       title: average > q2 ? t("A few high values pulled the average up to {mean}", vars) : t("A few low values pulled the average down to {mean}", vars),
       proof: t("The middle value is {middle}.", vars),
       score: 66,
+      way: average > q2 ? "up" : "down",
       focus,
       notes: [{ id: `mean:${col.index}`, kind: "line", axis: "x", told: true, value: typed(average), label: t("Average {value}", { value: vars.mean }) }],
     });

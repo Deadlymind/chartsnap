@@ -7,7 +7,7 @@ import { el, truncate, type SvgNode } from "../svg";
 import { trendOf } from "../trend";
 import type { Column } from "../types";
 import { annotate } from "./annotate";
-import { drawNames, gutter, onLines, planNames, scaleFor, valueAxis, valueScale } from "./axis";
+import { countsWhole, drawNames, gutter, onLines, planNames, scaleFor, valueAxis, valueScale } from "./axis";
 import { addHit, fmtFull, fmtTick, fmtTyped, inFocus, label, layer, sharedUnit, tickLabels, toneOf, NO_UNIT, type Ctx, type Prepared } from "./context";
 import { emptyState, frame, legendAt } from "./frame";
 import { clearest, covers, crowding, flag, meets, take } from "./placing";
@@ -62,7 +62,7 @@ export function drawScatter(c: Ctx, P: Prepared): void {
   const on = onLines(c);
   const yTitle = spec.yTitle.trim() || (P.series.length === 1 ? P.series[0].name : "");
   const xTitle = spec.xTitle.trim() || P.xName;
-  const yScale = valueScale(c, yMin, yMax, { zero: spec.zero, target: clamp(Math.round((plot.h - fs * 4) / (c.base * 3.4)), 2, 8), bars: false });
+  const yScale = valueScale(c, yMin, yMax, { zero: spec.zero, target: clamp(Math.round((plot.h - fs * 4) / (c.base * 3.4)), 2, 8), bars: false, whole: countsWhole(cols) });
   const yTicks = tickLabels(c, yScale, yUnit);
   const left = gutter(c, yTicks, yTitle);
   const head = on ? fs * 1.6 : fs * 0.6;
@@ -84,7 +84,7 @@ export function drawScatter(c: Ctx, P: Prepared): void {
     xScale = { min: xMin, max: last, step: 1, ticks: dates.ticks };
     xTickText = dates.ticks.map(dates.text);
   } else {
-    xScale = snugScale(scaleFor(xMin, xMax, false, xTarget), xMin, xMax);
+    xScale = snugScale(scaleFor(xMin, xMax, false, xTarget, !!P.xCol && countsWhole([P.xCol])), xMin, xMax);
     xTickText = xScale.ticks.map((v) => fmtTick(c, v, xScale, xUnit));
   }
 

@@ -2,7 +2,7 @@ import { heatStops, inkOn, rampColor } from "../palettes";
 import { extent } from "../stats";
 import { el, truncate, type SvgNode } from "../svg";
 import { annotate } from "./annotate";
-import { addHit, fmtData, fmtFull, inFocus, label, layer, sharedUnit, unitOf, NO_UNIT, type Ctx, type Prepared } from "./context";
+import { addHit, fmtData, fmtFull, inFocus, inFull, label, layer, printed, sharedUnit, unitOf, NO_UNIT, type Ctx, type Prepared } from "./context";
 import { frame } from "./frame";
 import { r2, type Rect } from "./shapes";
 
@@ -11,9 +11,13 @@ export function drawHeatmap(c: Ctx, P: Prepared): void {
   const { spec, fs } = c;
   const n = P.categories.length;
   const k = P.series.length;
+  const names = printed(P);
   const heat = heatStops(spec);
-  let { stops } = heat;
-  if (spec.theme === "dark") stops = heat.diverging ? stops.map((s) => (s === "#eaeaea" ? "#33475a" : s)) : [...stops].reverse();
+  // On dark paper the ramp turns round, so that the highest values stand out from it there as well.
+  const night = heat.diverging ? heat.stops.map((s) => (s === "#eaeaea" ? "#33475a" : s)) : [...heat.stops].reverse();
+  const stops = spec.theme === "dark" ? night : heat.stops;
+  /** On the site's own pages a chart follows the theme of the page. A browser that cannot choose takes the light colour. */
+  const both = (part: "fill" | "stop-color", day: string, dark: string) => (spec.theme === "page" ? `${part}:light-dark(${day},${dark})` : undefined);
 
   const all = P.series.flatMap((s) => s.values);
   const some = all.some((v) => v !== null);
@@ -28,7 +32,7 @@ export function drawHeatmap(c: Ctx, P: Prepared): void {
   const plot: Rect = { ...fr.plot };
   const showScale = spec.legend !== "none" && some;
   const scaleH = showScale ? fs * 2.6 : 0;
-  const rowW = Math.min(P.categories.reduce((most, name) => Math.max(most, c.measure(name, fs)), 0), c.W * 0.26);
+  const rowW = Math.min(names.reduce((most, name) => Math.max(most, c.measure(name, fs)), 0), c.W * 0.26);
   const gridX = plot.x + rowW + fs * 0.9;
   const gridW = Math.max(20, plot.x + plot.w - gridX);
   const cellW = gridW / k;
@@ -62,7 +66,7 @@ export function drawHeatmap(c: Ctx, P: Prepared): void {
   const every = Math.max(1, Math.ceil((fs * 1.15) / cellH));
   for (let i = 0; i < n; i += every) {
     const hot = !!c.spot?.keys?.has(P.categories[i]);
-    axes.push(label(c, truncate(P.categories[i], rowW, fs, hot ? 700 : 400, c.measure), left ? plot.x : gridX - fs * 0.8, gridY + cellH * (i + 0.5) + fs * 0.35, { anchor: left ? "start" : "end", weight: hot ? 700 : 400, fill: c.ink.ink }));
+    axes.push(label(c, truncate(names[i], rowW, fs, hot ? 700 : 400, c.measure), left ? plot.x : gridX - fs * 0.8, gridY + cellH * (i + 0.5) + fs * 0.35, { anchor: left ? "start" : "end", weight: hot ? 700 : 400, fill: c.ink.ink }));
   }
   for (let i = 0; i < n; i++) {
     for (let j = 0; j < k; j++) {
@@ -72,13 +76,14 @@ export function drawHeatmap(c: Ctx, P: Prepared): void {
       const y = gridY + cellH * i + gap / 2;
       const w = Math.max(1, cellW - gap);
       const h = Math.max(1, cellH - gap);
-      const hit = addHit(c, { title: P.categories[i], rows: [{ label: s.name, value: fmtFull(c, v, s.col) }] });
+      const hit = addHit(c, { title: inFull(P, i), rows: [{ label: s.name, value: fmtFull(c, v, s.col) }] });
       if (v === null) {
         marks.push(el("rect", { x, y, width: w, height: h, rx: radius, fill: c.ink.grid, "fill-opacity": 0.5, "data-h": hit }));
         continue;
       }
       const fill = rampColor(stops, position(v));
-      marks.push(el("rect", { x, y, width: w, height: h, rx: radius, fill, "data-h": hit }));
+      const dark = rampColor(night, position(v));
+      marks.push(el("rect", { x, y, width: w, height: h, rx: radius, fill, style: both("fill", fill, dark), "data-h": hit }));
       c.marks.push({ key: `${s.col.index}:${P.rows[i]}`, col: s.col.index, row: P.rows[i], fill, shape: { kind: "box", x, y, w, h }, tip: { x: x + w / 2, y: y + h / 2 } });
       // Colour already means the value here, so the cell in focus gets a frame.
       if (c.spot?.keys && inFocus(c, s.col.index, P.categories[i])) {
@@ -86,7 +91,7 @@ export function drawHeatmap(c: Ctx, P: Prepared): void {
       }
       const text = fmtData(c, v, s.col, shared ?? unitOf(c, s.col));
       if (spec.labels !== "off" && h >= fs * 1.25 && c.measure(text, fs * 0.95, 600) <= w - fs * 0.3) {
-        words.push(label(c, text, x + w / 2, y + h / 2 + fs * 0.33, { anchor: "middle", size: fs * 0.95, weight: 600, fill: inkOn(fill) }));
+        words.push(label(c, text, x + w / 2, y + h / 2 + fs * 0.33, { anchor: "middle", size: fs * 0.95, weight: 600, fill: inkOn(fill), style: both("fill", inkOn(fill), inkOn(dark)) }));
       }
     }
   }
@@ -94,7 +99,9 @@ export function drawHeatmap(c: Ctx, P: Prepared): void {
   const extra: SvgNode[] = [];
   if (showScale) {
     const steps = 8;
-    const colors = Array.from({ length: steps + 1 }, (_, i) => rampColor(stops, lowT + ((highT - lowT) * i) / steps));
+    const along = (ramp: string[]) => Array.from({ length: steps + 1 }, (_, i) => rampColor(ramp, lowT + ((highT - lowT) * i) / steps));
+    const colors = along(stops);
+    const dark = along(night);
     // Several charts can stand on one page. Equal names then mean equal ramps.
     const id = `ramp-${colors[0].slice(1)}-${colors[steps / 2].slice(1)}-${colors[steps].slice(1)}`;
     const barW = Math.min(gridW * 0.4, c.base * 15);
@@ -103,7 +110,7 @@ export function drawHeatmap(c: Ctx, P: Prepared): void {
     const highText = fmtData(c, max, P.series[0].col, shared ?? NO_UNIT);
     const x = gridX + c.measure(lowText, fs) + fs * 0.6;
     extra.push(
-      el("defs", {}, [el("linearGradient", { id, x1: 0, y1: 0, x2: 1, y2: 0 }, colors.map((color, i) => el("stop", { offset: r2(i / steps), "stop-color": color })))]),
+      el("defs", {}, [el("linearGradient", { id, x1: 0, y1: 0, x2: 1, y2: 0 }, colors.map((color, i) => el("stop", { offset: r2(i / steps), "stop-color": color, style: both("stop-color", color, dark[i]) })))]),
       label(c, lowText, gridX, y + fs * 0.75),
       el("rect", { x, y, width: barW, height: fs * 0.8, rx: spec.round ? fs * 0.2 : undefined, fill: `url(#${id})` }),
       label(c, highText, x + barW + fs * 0.6, y + fs * 0.75),

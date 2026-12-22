@@ -79,6 +79,21 @@ describe("a drawing", () => {
     expect(color(all, 1)).not.toBe(color(all, 2));
   });
 
+  it("prints dates the way people say them, and finds everything by the way they are written", () => {
+    const doc = own("Month\tSales\n2025-01-01\t42\n2025-02-01\t38\n2025-03-01\t45", "column");
+    const scene = paint({ ...doc, spec: { ...doc.spec, story: null, focus: { series: [1], keys: ["2025-02-01"] } } });
+    expect(code(scene)).toContain(">Feb 2025<");
+    expect(code(scene)).not.toContain(">2025-02-01<");
+    expect(scene.summary).toContain("Highest: Mar 2025: 45.");
+    const [january, february] = scene.marks.map((mark) => mark.fill);
+    expect(january).not.toBe(february);
+  });
+
+  it("puts whole things on an axis without halves", () => {
+    const multiples = code(paint({ ...sample("meetings"), spec: { ...sample("meetings").spec, type: "multiples", x: 0, series: [1, 2], sameScale: false } }));
+    expect(multiples).not.toMatch(/>\d+\.\d+</);
+  });
+
   it("prints a table with every plotted number", () => {
     const { table } = paint(sample("bakery"));
     expect(table.head).toEqual(["Product", "Units sold"]);

@@ -7,9 +7,9 @@ import { AUTO_STORY, blankDoc, datasetOf, healSpec, replaceData } from "@/lib/ch
 import { draw, readSpec } from "@/lib/chart/draw";
 import { asKind, isKind } from "@/lib/chart/examples";
 import { ACCEPT, type LoadedSheet } from "@/lib/chart/files";
-import { pickStory } from "@/lib/chart/findings";
-import { MAX_ROWS, parseDelimited, trimGrid } from "@/lib/chart/parse";
-import { chartName, duplicateDoc, editSpec, leftOut, namedDoc, presentData, rowCount } from "@/lib/chart/presentation";
+import { doubtOf, factsOf, pickStory, storyOf } from "@/lib/chart/findings";
+import { parseDelimited, trimGrid } from "@/lib/chart/parse";
+import { chartName, dataRows, duplicateDoc, editSpec, leftOut, namedDoc, presentData } from "@/lib/chart/presentation";
 import { readInBackground } from "@/lib/chart/reader";
 import { SAMPLES, findSample, sampleDoc } from "@/lib/chart/samples";
 import { loadSaved, normalizeDoc, savedCharts, storeSaved, takeHandover, takeOldDraft } from "@/lib/chart/storage";
@@ -78,15 +78,23 @@ export function Editor() {
     (patch: Partial<ChartSpec>, label?: string) => commit((now) => ({ ...now, spec: editSpec(healSpec(now.spec, datasetOf(now.data)), patch) }), label),
     [commit],
   );
+  const { found, spec: told } = reading;
+  const write = useCallback(
+    (title: string, label?: string) => {
+      const { story } = spec;
+      set({ title, story: story && (story.color || story.mark) ? { ...story, title: false } : null, checked: factsOf(title, spec, ds, found) }, label);
+    },
+    [spec, ds, found, set],
+  );
+  const doubt = useMemo(() => doubtOf(late.spec, late.ds, found), [late, found]);
   const work = useMemo<Work>(() => {
-    const { found, spec: told } = reading;
     const story = spec.story ? pickStory(found, spec.story.id) : (found[0] ?? null);
     const focus = spec.story?.color ? (story?.focus ?? null) : spec.focus;
-    return { doc, data, ds, spec, told, found, story, lit: focus, scene, edit, set };
-  }, [doc, data, ds, spec, reading, scene, edit, set]);
+    return { doc, data, ds, spec, told, found, story, doubt, lit: focus, scene, edit, set, write, tell: (finding) => set({ story: storyOf(found, finding) }) };
+  }, [doc, data, ds, spec, told, found, doubt, scene, edit, set, write]);
 
   // A chart without a name of its own is saved under its headline.
-  const title = (doc.seededName && doc.name === "Untitled chart" && reading.spec.title.trim()) || chartName(doc);
+  const title = (doc.seededName && doc.name === "Untitled chart" && told.title.trim()) || chartName(doc);
   const out = useExports(scene, reading.ds, spec.font, title);
 
   /* ---------------------------------------------------------------- opening and keeping */
@@ -106,16 +114,20 @@ export function Editor() {
     fresh(blankDoc());
     setTable((now) => ({ ...now, open: true }));
   };
-  const takeRows = (rows: string[][], name?: string) => open({ ...replaceData(doc, rows, name), id: uid() });
+  /** Starts a chart from rows and says how many of them hold data. */
+  const takeRows = (rows: string[][], name?: string): ChartDoc => {
+    const next = { ...replaceData(doc, rows, name), id: uid() };
+    open(next);
+    return next;
+  };
 
   const openFile = async (file: File) => {
     try {
       const sheets = await readInBackground(file);
       const name = file.name.replace(/\.[^.]+$/, "");
-      const next = { ...replaceData(doc, sheets[0].rows, name), id: uid() };
-      open(next);
+      const next = takeRows(sheets[0].rows, name);
       setBook(sheets.length > 1 ? { doc: next.id, name, sheets, at: 0 } : null);
-      toast.success(t("Opened {file}", { file: file.name }), { description: [rowCount(sheets[0].rows.length - (next.data.hasHeader ? 1 : 0)), sheets.length > 1 ? t("{count} worksheets", { count: sheets.length }) : "", leftOut(sheets[0]) ?? ""].filter(Boolean).join(". ") });
+      toast.success(t("Opened {file}", { file: file.name }), { description: [dataRows(next.data), sheets.length > 1 ? t("{count} worksheets", { count: sheets.length }) : "", leftOut(sheets[0]) ?? ""].filter(Boolean).join(". ") });
     } catch (error) {
       toast.error(t("{file} could not be opened", { file: file.name }), { description: t(error instanceof Error ? error.message : "That file could not be read.") });
     }
@@ -170,9 +182,17 @@ export function Editor() {
     brought.current = true;
     reset(first);
   }, [reset]);
+  /** The first draft comes by itself. One that comes later was asked for: it is the work of another tab. */
+  const given = useRef(false);
   const draft = useDraft<ChartDoc>(DRAFT, untouched.has(doc) ? null : doc, (value) => {
     const found = normalizeDoc(value);
+    const chosen = given.current;
+    given.current = true;
     if (!found) return;
+    if (chosen) {
+      open(found);
+      return;
+    }
     if (!brought.current && untouched.has(doc) && !canUndo) {
       reset(found);
       return;
@@ -182,6 +202,16 @@ export function Editor() {
     toast("Your last chart is still here.", { id: "last", duration: 14_000, action: { label: "Open it", onClick: () => open(found) } });
   });
 
+  const state = safe
+    ? "Saved in this browser"
+    : draft.refused
+      ? "This browser keeps no unfinished charts"
+      : draft.pending
+        ? "Saving the draft"
+        : draft.savedAt !== null && !untouched.has(doc)
+          ? "Draft kept in this browser"
+          : "Not saved yet";
+
   /* ---------------------------------------------------------------- the clipboard */
 
   const pasteText = useRef<(text: string) => boolean>(() => false);
@@ -190,8 +220,7 @@ export function Editor() {
       if (sheet || !/[\t\n\r]/.test(text.trim())) return false;
       const table = trimGrid(parseDelimited(text, undefined, false));
       if (table.rows.length < 2) return false;
-      takeRows(table.rows);
-      toast.success(t("Pasted {rows}", { rows: rowCount(table.rows.length) }), { description: leftOut(table) });
+      toast.success(t("Pasted {rows}", { rows: dataRows(takeRows(table.rows).data) }), { description: leftOut(table) });
       return true;
     };
   });
@@ -212,7 +241,7 @@ export function Editor() {
     setPart(next);
     if (next !== "kind" && next !== "data") setPanel(next);
   };
-  const write = () => {
+  const takeUpPen = () => {
     if (scene.title) setWriting(true);
     else show("headline");
   };
@@ -238,8 +267,8 @@ export function Editor() {
     { id: "open", title: t("Open file"), group: chart, keys: "mod+o", run: pick, also: "csv excel xlsx" },
     { id: "png", title: t("Download PNG"), group: chart, keys: "mod+e", run: () => void out.png(out.usual), also: "export image" },
     { id: "svg", title: t("Download SVG"), group: chart, run: () => void out.svg(), also: "export vector" },
-    { id: "headline", title: t("Write the headline"), group: chart, keys: "h", run: write },
-    { id: "strongest", title: t("Let the numbers write the headline"), group: chart, run: () => set({ story: AUTO_STORY }), when: reading.found.length > 0 },
+    { id: "headline", title: t("Write the headline"), group: chart, keys: "h", run: takeUpPen },
+    { id: "strongest", title: t("Let the numbers write the headline"), group: chart, run: () => set({ story: AUTO_STORY }), when: found.length > 0 },
     { id: "table", title: table.open ? t("Hide the table") : t("Show the table"), group: chart, keys: "d", run: () => setTable((now) => ({ ...now, open: !now.open })) },
     { id: "new", title: t("New chart"), group: chart, run: newChart },
     { id: "paste", title: t("Paste data"), group: chart, run: actions.paste },
@@ -252,7 +281,7 @@ export function Editor() {
     <WorkContext value={work}>
       <main id="main" className="workspace" data-part={part} data-table={table.open ? "open" : "closed"} style={table.height ? ({ "--table": `${table.height}px` } as CSSProperties) : undefined}>
         <h1 className="sr">ChartSnap chart maker</h1>
-        <WorkBar actions={actions} out={out} state={safe ? "Saved in this browser" : draft.refused ? "This browser keeps no unfinished charts" : "Not saved yet"} savedCount={saved.length} />
+        <WorkBar actions={actions} out={out} state={state} savedCount={saved.length} />
         <KindRail />
         <Stage
           writing={writing}
@@ -302,10 +331,7 @@ export function Editor() {
       <PasteDialog
         open={sheet === "paste"}
         onClose={() => setSheet(null)}
-        onUse={(rows) => {
-          takeRows(rows);
-          toast.success(t("Loaded {rows}", { rows: rowCount(Math.min(rows.length, MAX_ROWS)) }));
-        }}
+        onUse={(rows) => void toast.success(t("Loaded {rows}", { rows: dataRows(takeRows(rows).data) }))}
       />
       <EmbedDialog open={sheet === "embed"} onClose={() => setSheet(null)} out={out} />
       {field}

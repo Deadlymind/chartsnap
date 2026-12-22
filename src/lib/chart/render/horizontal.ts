@@ -2,8 +2,8 @@ import { t } from "@/i18n";
 import { inkOn } from "../palettes";
 import { el, truncate, wrapText, type SvgNode } from "../svg";
 import { annotate } from "./annotate";
-import { PERCENT, PERCENT_UNIT, onLines, valueScale } from "./axis";
-import { addHit, addMark, fmtData, fmtFull, fmtTyped, inFocus, label, layer, sharedUnit, tickLabels, toneOf, type Ctx, type Prepared } from "./context";
+import { PERCENT, PERCENT_UNIT, countsWhole, onLines, valueScale } from "./axis";
+import { addHit, addMark, fmtData, fmtFull, fmtTyped, inFocus, inFull, label, layer, printed, sharedUnit, tickLabels, toneOf, type Ctx, type Prepared } from "./context";
 import { frame, legendAt } from "./frame";
 import { take } from "./placing";
 import { bar, clamp, type Rect } from "./shapes";
@@ -46,7 +46,8 @@ export function drawHorizontal(c: Ctx, P: Prepared): void {
   const bare = on && spec.grid === "auto" && !spec.xTitle.trim() && ((labelTips && P.series.length === 1) || (stack === "percent" && labelSegments));
 
   const boldNames = !!c.spot?.keys;
-  const widest = P.categories.reduce((most, name) => Math.max(most, c.measure(name, fs, boldNames ? 700 : 400)), 0);
+  const names = printed(P);
+  const widest = names.reduce((most, name) => Math.max(most, c.measure(name, fs, boldNames ? 700 : 400)), 0);
   const catW = Math.min(widest, c.W * (on ? 0.34 : 0.3));
   const yTitle = spec.yTitle.trim();
   const texts = P.series.map((s) => s.values.map((v) => (v === null ? "" : fmtData(c, v, s.col))));
@@ -63,7 +64,7 @@ export function drawHorizontal(c: Ctx, P: Prepared): void {
   plot.h = Math.max(20, plot.h - head - foot);
 
   const target = clamp(Math.round(plot.w / (c.base * 7.5)), 2, 10);
-  const scale = stack === "percent" ? PERCENT : valueScale(c, lo, hi, { zero: true, target, bars: true });
+  const scale = stack === "percent" ? PERCENT : valueScale(c, lo, hi, { zero: true, target, bars: true, whole: countsWhole(P.series.map((s) => s.col)) });
   const ticks = tickLabels(c, scale, unit);
   // Bars with their own numbers run to the edge instead of the next round number.
   const end = bare && stack !== "percent" && spec.axisMax === null && hi > 0 ? hi : scale.max;
@@ -113,7 +114,7 @@ export function drawHorizontal(c: Ctx, P: Prepared): void {
     const o = { anchor: on ? ("start" as const) : ("end" as const), fill: c.ink.ink, weight: hot ? 700 : 400 };
     const x = on ? plot.x - left + (yTitle ? fs * 1.7 : 0) : plot.x - fs * 0.7;
     const room = Math.max(1, Math.min(3, Math.floor((band * every) / (fs * 1.2))));
-    const lines = widest > catW && room > 1 ? wrapText(P.categories[i], catW, fs, o.weight, c.measure, room) : [truncate(P.categories[i], catW, fs, o.weight, c.measure)];
+    const lines = widest > catW && room > 1 ? wrapText(names[i], catW, fs, o.weight, c.measure, room) : [truncate(names[i], catW, fs, o.weight, c.measure)];
     lines.forEach((line, k) => axes.push(label(c, line, x, cy(i) + fs * 0.35 + (k - (lines.length - 1) / 2) * fs * 1.15, o)));
   }
 
@@ -159,7 +160,7 @@ export function drawHorizontal(c: Ctx, P: Prepared): void {
 
   for (let i = 0; i < n; i++) {
     const hit = addHit(c, {
-      title: P.categories[i],
+      title: inFull(P, i),
       rows: P.series.map((series, s) => {
         const v = series.values[i];
         const part = stack === "percent" ? st.share[s][i] : null;

@@ -3,8 +3,8 @@ import { inkOn, seriesColors } from "../palettes";
 import { runningSteps } from "../steps";
 import { el, truncate, type SvgNode } from "../svg";
 import { annotate } from "./annotate";
-import { drawNames, gutter, onLines, planNames, scaleFor, valueAxis } from "./axis";
-import { addHit, fmtChange, fmtData, fmtFull, fmtTyped, label, layer, tickLabels, unitOf, type Ctx, type Prepared } from "./context";
+import { countsWhole, drawNames, gutter, onLines, planNames, scaleFor, valueAxis } from "./axis";
+import { addHit, fmtChange, fmtData, fmtFull, fmtTyped, inFull, label, layer, printed, tickLabels, unitOf, type Ctx, type Prepared } from "./context";
 import { emptyState, frame } from "./frame";
 import { take } from "./placing";
 import { bar, clamp, type Rect } from "./shapes";
@@ -32,7 +32,7 @@ export function drawWaterfall(c: Ctx, P: Prepared): void {
     lo = Math.min(lo, s.from, s.to);
     hi = Math.max(hi, s.from, s.to);
   }
-  const scale = scaleFor(lo, hi, true, clamp(Math.round((plot.h - fs * 3) / (c.base * 3.4)), 2, 8));
+  const scale = scaleFor(lo, hi, true, clamp(Math.round((plot.h - fs * 3) / (c.base * 3.4)), 2, 8), countsWhole([col]));
   const unit = unitOf(c, col);
   const ticks = tickLabels(c, scale, unit);
   const left = bare ? 0 : gutter(c, ticks, spec.yTitle.trim());
@@ -46,7 +46,8 @@ export function drawWaterfall(c: Ctx, P: Prepared): void {
   const cx = (i: number) => plot.x + band * (i + 0.5);
   const xTitle = spec.xTitle.trim();
   const named: Prepared = { ...P, categories: steps.map((s) => s.name), xKind: "text" };
-  const names = planNames(c, named, band, { bars: true, continuous: false, bounds: [fr.plot.x, c.W - c.pad * 0.6] });
+  const shown = printed(P);
+  const names = planNames(c, { ...named, categories: steps.map((s) => (s.i < 0 ? s.name : shown[s.i])) }, band, { bars: true, continuous: false, bounds: [fr.plot.x, c.W - c.pad * 0.6] });
   plot.h = Math.max(20, plot.h - names.height - (xTitle ? fs * 1.9 : 0));
   // Without a scale at the side the bars can fill the height exactly.
   const [min, max] = bare ? [lo < 0 ? lo - (hi - lo) * 0.08 : 0, hi > 0 ? hi : 0] : [scale.min, scale.max];
@@ -81,7 +82,7 @@ export function drawWaterfall(c: Ctx, P: Prepared): void {
       }
     }
     const hit = addHit(c, {
-      title: s.name,
+      title: s.i < 0 ? s.name : inFull(P, s.i),
       rows: s.total ? [{ label: t("Total"), value: fmtFull(c, s.to, col), color: fill }] : [{ label: t("Change"), value: fmtChange(c, size, col), color: fill }, { label: t("Running total"), value: fmtFull(c, s.to, col) }],
       guide: { x: plot.x + band * i, y: plot.y, w: band, h: plot.h },
     });

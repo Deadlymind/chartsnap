@@ -49,8 +49,9 @@ export function annotate(c: Ctx, m: AnnotationMap): AnnotationLayers {
     const steps = 12;
     const spots = Array.from({ length: steps + 1 }, (_, i) => x0 + (room * (fromEnd ? steps - i : i)) / steps);
     const above = y - boxH - fs * 0.12;
+    // On the line, or a little higher where bars reach over it. Below it only when nothing else is free.
     const boxes = [
-      ...(above > plot.y - fs * 1.4 ? spots.map((x) => ({ x, y: above, w, h: boxH })) : []),
+      ...[above, above - fs * 0.8, above - fs * 1.6].filter((top) => top > plot.y - fs * 1.4).flatMap((top) => spots.map((x) => ({ x, y: top, w, h: boxH }))),
       ...spots.map((x) => ({ x, y: y + fs * 0.15, w, h: boxH })),
     ];
     layers.over.push(...flag(c, text, clearest(c, boxes), bold));

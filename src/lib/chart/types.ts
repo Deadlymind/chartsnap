@@ -118,6 +118,26 @@ export interface Story {
   mark: boolean;
 }
 
+/** What the numbers said when a headline was written by hand. */
+export interface Facts {
+  /** Kind of chart and plotted columns. Only the same view can lose a finding. */
+  view: string;
+  /** Every plotted value in one short text. */
+  sum: string;
+  /** What the leading findings were about, by their id. */
+  said: Record<string, Claim>;
+  /** Figures in the headline that came from the table or from a finding. */
+  figures: string[];
+}
+
+/** What one finding says, without its words. */
+export interface Claim {
+  way: string;
+  much: number | null;
+  series: number[];
+  keys: string;
+}
+
 export type ChartTheme =
   | "light"
   | "dark"
@@ -179,6 +199,8 @@ export interface ChartSpec {
   /** What came with a sample and nobody has changed since. It is translated, and it goes when other data comes. */
   seeded?: Partial<Record<SeededField, boolean>>;
   title: string;
+  /** What a headline of somebody's own relied on, so that the desk can ask when that has changed. */
+  checked?: Facts;
   subtitle: string;
   source: string;
   /** Alternative text written by hand. Empty uses the description made from the data. */

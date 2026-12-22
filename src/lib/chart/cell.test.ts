@@ -3,7 +3,7 @@ import { readCell } from "./cell";
 
 describe("a single cell", () => {
   it.each([
-    ["1.250,50 €", "number", "1,250.5 €"],
+    ["1.250,50 €", "number", "1,250.50 €"],
     ["(340)", "number", "\u2212340"],
     ["4.1M", "number", "4,100,000"],
     ["$ -", "number", "0"],

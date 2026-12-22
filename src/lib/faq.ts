@@ -13,7 +13,7 @@ export const faqs: { q: string; a: string }[] = [
   },
   {
     q: "Can I write my own headline?",
-    a: "Yes. Type over it and the chart keeps your words. The other findings stay in the Headline tab, where you can put one on the chart as a title or as a note, or go back to a headline that follows the numbers.",
+    a: "Yes. Type over it and the chart keeps your words. If the numbers change later and no longer say the same, the editor asks you whether the headline still holds. The other findings stay in the Headline tab, where you can put one on the chart as a title or as a note, or go back to a headline that follows the numbers.",
   },
   {
     q: "How do I get my data in?",

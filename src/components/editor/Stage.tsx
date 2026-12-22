@@ -8,6 +8,7 @@ import { inksOf, type Pt } from "@/lib/chart/render";
 import { MAX_SIDE, MIN_HEIGHT, MIN_WIDTH, SIZE_PRESETS, type ChartSpec } from "@/lib/chart/types";
 import { ChartView } from "../chart/ChartView";
 import { Choice, Select } from "../ui/fields";
+import { HeadlineCheck } from "./HeadlineCheck";
 import { HeadlineField } from "./HeadlineField";
 import { NoteGrips } from "./NoteGrips";
 import { SideField } from "./SideField";
@@ -47,7 +48,7 @@ interface Pull {
 
 /** The chart on its paper, as large as the room allows and never larger than it will be. */
 export function Stage({ writing, onWriting, onRow, onNote, onPaste, onFile, onSamples }: Props) {
-  const { ds, spec, told, lit, scene, set } = useWork();
+  const { ds, spec, told, doubt, lit, scene, set, write } = useWork();
   const [view, setView] = useState<"chart" | "table">("chart");
   const [zoom, setZoom] = useState<"fit" | "full">("fit");
   /** While an edge is pulled, the paper keeps its place and its scale. */
@@ -152,7 +153,7 @@ export function Stage({ writing, onWriting, onRow, onNote, onPaste, onFile, onSa
                 <NoteGrips onOpen={onNote} />
               </ChartView>
               {title && spot && !writing ? (
-                <button type="button" className="headline-spot" aria-label="Write the headline" title="Write the headline" style={spot} onClick={() => onWriting(true)}>
+                <button type="button" className="headline-spot" data-doubt={doubt ? "" : undefined} aria-label="Write the headline" title="Write the headline" style={spot} onClick={() => onWriting(true)}>
                   <Pencil size={16} strokeWidth={2} aria-hidden="true" />
                 </button>
               ) : null}
@@ -164,7 +165,7 @@ export function Stage({ writing, onWriting, onRow, onNote, onPaste, onFile, onSa
                   onCancel={() => onWriting(false)}
                   onKeep={(text) => {
                     onWriting(false);
-                    set({ title: text, story: spec.story && (spec.story.color || spec.story.mark) ? { ...spec.story, title: false } : null });
+                    write(text);
                   }}
                 />
               ) : null}
@@ -176,6 +177,7 @@ export function Stage({ writing, onWriting, onRow, onNote, onPaste, onFile, onSa
         </div>
       )}
       <div className="stage-foot">
+        <HeadlineCheck />
         {empty ? null : (
           <>
             {scene.warnings.length > 0 ? (

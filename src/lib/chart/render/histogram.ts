@@ -21,7 +21,7 @@ export function binValues(values: number[], requested: number): Bins {
   const [min, max] = extent(values);
   if (min === max) return { edges: [min - 0.5, min + 0.5], counts: [values.length], step: 0.5 };
   const k = requested > 0 ? requested : clamp(Math.ceil(Math.log2(values.length)) + 1, 5, 30);
-  const step = niceStep((max - min) / k);
+  const step = niceStep((max - min) / k, values.every(Number.isInteger));
   const start = Math.floor(min / step + 1e-9) * step;
   const edges: number[] = [];
   for (let i = 0; i < 200; i++) {
@@ -60,12 +60,7 @@ export function drawHistogram(c: Ctx, P: Prepared): Bins | null {
   const xTitle = spec.xTitle.trim() || series.name;
   const labelBars = spec.labels === "on" || (spec.labels === "auto" && k <= 14);
   const bare = on && labelBars && spec.grid === "auto" && !spec.yTitle.trim();
-  const yScale = niceScale(0, extent(bins.counts)[1], clamp(Math.round((plot.h - fs * 5) / (c.base * 3.4)), 2, 8));
-  if (yScale.step < 1) {
-    yScale.step = 1;
-    yScale.max = Math.max(1, Math.ceil(yScale.max));
-    yScale.ticks = Array.from({ length: yScale.max + 1 }, (_, i) => i);
-  }
+  const yScale = niceScale(0, extent(bins.counts)[1], clamp(Math.round((plot.h - fs * 5) / (c.base * 3.4)), 2, 8), true);
   const yTicks = yScale.ticks.map((v) => (bare ? "" : fmtTick(c, v, yScale, NO_UNIT)));
   const left = bare ? 0 : gutter(c, yTicks, yTitle);
   const head = labelBars || on ? fs * 1.6 : fs * 0.6;

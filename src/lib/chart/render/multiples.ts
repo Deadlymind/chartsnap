@@ -3,8 +3,8 @@ import { snugScale } from "../format";
 import { extent } from "../stats";
 import { el, truncate, type SvgNode } from "../svg";
 import { annotate } from "./annotate";
-import { scaleFor, softZero } from "./axis";
-import { addHit, addMark, fmtFull, fmtTick, label, layer, toneOf, unitOf, type Ctx, type Prepared } from "./context";
+import { countsWhole, scaleFor, softZero } from "./axis";
+import { addHit, addMark, fmtFull, fmtTick, inFull, label, layer, printed, toneOf, unitOf, type Ctx, type Prepared } from "./context";
 import { frame } from "./frame";
 import { bar, clamp, curve, type Pt, type Rect } from "./shapes";
 
@@ -56,6 +56,7 @@ export function drawMultiples(c: Ctx, P: Prepared): void {
   const xs = P.xNum;
   const continuous = line && spec.xScale === "auto" && (P.xKind === "date" || P.xKind === "number") && n >= 2 && xs.every((v) => v !== null) && xs.some((v) => v !== xs[0]);
   if (continuous) order.sort((a, b) => (xs[a] as number) - (xs[b] as number) || a - b);
+  const names = printed({ categories: order.map((i) => P.categories[i]), xNum: order.map((i) => xs[i]), xKind: P.xKind });
 
   P.series.forEach((series, s) => {
     const x0 = area.x + (s % across) * (panelW + gapX);
@@ -67,7 +68,7 @@ export function drawMultiples(c: Ctx, P: Prepared): void {
 
     const plot: Rect = { x: x0, y: y0 + fs * 3.5, w: panelW, h: Math.max(16, panelH - fs * 3.5 - fs * 1.9) };
     const [lo, hi] = same ? [allLo, allHi] : extent(series.values);
-    const scale = snugScale(scaleFor(lo, hi, spec.zero || !line, clamp(Math.round(plot.h / (c.base * 3.4)), 2, 4)), ...softZero(lo, hi, spec.zero || !line));
+    const scale = snugScale(scaleFor(lo, hi, spec.zero || !line, clamp(Math.round(plot.h / (c.base * 3.4)), 2, 4), countsWhole(same ? P.series.map((s) => s.col) : [series.col])), ...softZero(lo, hi, spec.zero || !line));
     const unit = unitOf(c, series.col);
     const py = (v: number) => plot.y + plot.h - ((v - scale.min) / (scale.max - scale.min)) * plot.h;
     const zero = py(clamp(0, scale.min, scale.max));
@@ -119,7 +120,7 @@ export function drawMultiples(c: Ctx, P: Prepared): void {
       }
       const half = line ? inner.w / Math.max(1, n - 1) / 2 : band / 2;
       const hit = addHit(c, {
-        title: P.categories[i],
+        title: inFull(P, i),
         rows: P.series.length <= 6 && same ? P.series.map((other, o) => ({ label: other.name, value: fmtFull(c, other.values[i], other.col), color: o === s ? color : undefined })) : [{ label: series.name, value: fmtFull(c, v, series.col), color }],
         guide: { x: line ? cx(k) : cx(k) - half, y: plot.y, w: line ? 0 : half * 2, h: plot.h },
       });
@@ -129,7 +130,6 @@ export function drawMultiples(c: Ctx, P: Prepared): void {
     // Along the bottom: every name if they fit, otherwise the first and the last.
     const y = plot.y + plot.h + fs * 1.3;
     const size = fs * 0.86;
-    const names = order.map((i) => P.categories[i]);
     const fits = !line && names.every((name) => c.measure(name, size) <= band - fs * 0.25);
     if (fits) names.forEach((name, k) => grid.push(label(c, name, cx(k), y, { size, anchor: "middle" })));
     else if (n > 0) {

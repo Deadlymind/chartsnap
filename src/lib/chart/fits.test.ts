@@ -87,6 +87,13 @@ describe("switching the kind of chart", () => {
     expect(bubble.series).not.toContain(bubble.size);
   });
 
+  it("to small multiples shares a scale only among like and like", () => {
+    const meetings = plan("meetings");
+    expect(switchType({ ...meetings.spec, series: [1, 2] }, meetings.ds, "multiples").sameScale).toBe(false);
+    const shop = plan("shop");
+    expect(switchType(shop.spec, shop.ds, "multiples").sameScale).toBe(true);
+  });
+
   it("to a chart that compares brings company for a single column", () => {
     const { ds, spec } = plan("shop");
     const alone = { ...spec, type: "line" as const, series: [2] };

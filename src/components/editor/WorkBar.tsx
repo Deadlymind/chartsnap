@@ -26,7 +26,7 @@ export interface Actions {
 interface Props {
   actions: Actions;
   out: Exports;
-  /** Whether this browser keeps the chart. */
+  /** Whether this browser keeps the chart, in words. Saving itself is announced by a message. */
   state: string;
   savedCount: number;
 }
@@ -84,7 +84,7 @@ export function WorkBar({ actions, out, state, savedCount }: Props) {
             edit((now) => ({ ...now, name, seededName: false, copies: undefined }), "name");
           }}
         />
-        <p role="status">{state}</p>
+        <p>{state}</p>
       </div>
       <div className="bar-steps">
         <button type="button" className="icon" aria-label="Undo" title={t("Undo")} disabled={!actions.canUndo} onClick={actions.undo}>

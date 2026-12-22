@@ -5,8 +5,8 @@ import { el, truncate, type SvgNode } from "../svg";
 import { trendOf } from "../trend";
 import type { StackMode } from "../types";
 import { annotate } from "./annotate";
-import { PERCENT, PERCENT_UNIT, drawNames, gutter, onLines, planNames, softZero, valueAxis, valueScale } from "./axis";
-import { addHit, addMark, fmtData, fmtFull, fmtTyped, inFocus, label, layer, sharedUnit, startOver, tickLabels, toneOf, type Ctx, type Prepared } from "./context";
+import { PERCENT, PERCENT_UNIT, countsWhole, drawNames, gutter, onLines, planNames, softZero, valueAxis, valueScale } from "./axis";
+import { addHit, addMark, fmtData, fmtFull, fmtTyped, inFocus, inFull, label, layer, sharedUnit, startOver, tickLabels, toneOf, type Ctx, type Prepared } from "./context";
 import { frame, legendAt, type LegendItem } from "./frame";
 import { clearest, flag, take } from "./placing";
 import { bar, clamp, curve, r2, spread, type Pt, type Rect } from "./shapes";
@@ -99,8 +99,13 @@ function paint(c: Ctx, plan: Plan, endNames: boolean): boolean {
   const hasBars = bars.length > 0;
   const stacked = hasBars && isStacked(bars[0]);
   const on = onLines(c);
-  /** Lines step back as a whole. The stretch in focus is drawn on top of them. */
-  const strokeOf = (s: number) => (c.spot?.keys && roles[s] !== "bar" ? (P.series.length > 1 && inFocus(c, P.series[s].col.index, null) ? P.series[s].color : roles[s] === "area" ? c.quiet : c.quietLine) : toneOf(c, P, s, null, roles[s] === "line" ? c.quietLine : c.quiet));
+  const solo = P.series.length === 1;
+  /** Lines step back as a whole, and the stretch in focus is drawn on top. A line on its own is the whole chart, so it stays dark. */
+  const strokeOf = (s: number) => {
+    if (!c.spot?.keys || roles[s] === "bar") return toneOf(c, P, s, null, roles[s] === "line" ? c.quietLine : c.quiet);
+    if (!solo && inFocus(c, P.series[s].col.index, null)) return P.series[s].color;
+    return roles[s] === "area" ? c.quiet : solo ? c.ink.ink2 : c.quietLine;
+  };
   /** Segments of a stack cannot turn grey: they would run together. Side by side, two greys keep the pairs apart. */
   const barTone = (s: number, i: number) => toneOf(c, P, s, stacked && P.series.length > 1 ? null : P.categories[i], bars.length > 1 && bars.indexOf(s) % 2 === 1 ? c.quietLine : c.quiet);
   const strong = (s: number) => !!c.spot && c.spot.series.length > 0 && c.spot.series.includes(P.series[s].col.index);
@@ -109,7 +114,7 @@ function paint(c: Ctx, plan: Plan, endNames: boolean): boolean {
   const fr = frame(c, endNames ? { items: [], pos: "none" } : { items, pos: legendAt(c, P.series.length) });
   const plot: Rect = { ...fr.plot };
   const target = clamp(Math.round((plot.h - fs * 3) / (c.base * 3.4)), 2, 8);
-  const s0 = stack === "percent" ? PERCENT : valueScale(c, plan.lo[0], plan.hi[0], { zero: plan.zero, target, bars: hasBars });
+  const s0 = stack === "percent" ? PERCENT : valueScale(c, plan.lo[0], plan.hi[0], { zero: plan.zero, target, bars: hasBars, whole: countsWhole(P.series.filter((_, s) => axisOf[s] === 0).map((s) => s.col)) });
   const s1 = dual ? niceScaleFixed(...softZero(plan.lo[1], plan.hi[1], spec.zero), s0.ticks.length - 1) : null;
   const scales: Scale[] = [s0, s1 ?? s0];
 
@@ -246,6 +251,7 @@ function paint(c: Ctx, plan: Plan, endNames: boolean): boolean {
 
   /* ---- areas and lines */
   const dotR = c.lineW * 1.7;
+  const widthOf = (s: number) => c.lineW * (solo ? 1.3 : strong(s) ? 1.25 : 1);
   const dot = (p: Pt, color: string, r = dotR) => el("circle", { cx: p.x, cy: p.y, r, fill: color, stroke: spec.transparent ? undefined : c.ink.surface, "stroke-width": spec.transparent ? undefined : c.hair * 1.5 });
   const stroke = (pts: Pt[], color: string, width = c.lineW) => el("path", { d: curve(pts, spec.smooth), fill: "none", stroke: color, "stroke-width": width, "stroke-linejoin": "round", "stroke-linecap": spec.round ? "round" : "butt" });
   const middle = (a: Pt, b: Pt): Pt => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
@@ -266,7 +272,6 @@ function paint(c: Ctx, plan: Plan, endNames: boolean): boolean {
   };
   // Lines in focus are drawn last, on top of the others.
   const order = P.series.map((_, s) => s).sort((a, b) => Number(!!c.spot && inFocus(c, P.series[a].col.index, null)) - Number(!!c.spot && inFocus(c, P.series[b].col.index, null)) || a - b);
-  const solo = P.series.length === 1;
   for (const s of order) {
     if (roles[s] === "bar") continue;
     const series = P.series[s];
@@ -279,7 +284,7 @@ function paint(c: Ctx, plan: Plan, endNames: boolean): boolean {
         const p = pts[k];
         const stretch = [...(k > 0 ? [middle(pts[k - 1], p)] : []), p, ...(k < pts.length - 1 ? [middle(p, pts[k + 1])] : [])];
         const low = [...(k > 0 ? [{ x: (pts[k - 1].x + p.x) / 2, y: (floor(idx[k - 1]) + floor(i)) / 2 }] : []), { x: p.x, y: floor(i) }, ...(k < pts.length - 1 ? [{ x: (p.x + pts[k + 1].x) / 2, y: (floor(i) + floor(idx[k + 1])) / 2 }] : [])];
-        addMark(c, P, s, i, color, filled ? { kind: "slab", top: stretch, low } : { kind: "strip", pts: stretch, width: c.lineW }, p);
+        addMark(c, P, s, i, color, filled ? { kind: "slab", top: stretch, low } : { kind: "strip", pts: stretch, width: widthOf(s) }, p);
       });
       if (filled && pts.length > 1) {
         const back = idx.map((i, k) => ({ x: pts[k].x, y: floor(i) })).reverse();
@@ -290,7 +295,7 @@ function paint(c: Ctx, plan: Plan, endNames: boolean): boolean {
       }
       // On top of bars a line needs an edge of paper to stay visible.
       if (hasBars && pts.length > 1 && !spec.transparent) lines.push(stroke(pts, c.ink.surface, c.lineW * 2.4));
-      if (!isStacked(s) && pts.length > 1) lines.push(stroke(pts, color, strong(s) && !solo ? c.lineW * 1.25 : c.lineW));
+      if (!isStacked(s) && pts.length > 1) lines.push(stroke(pts, color, widthOf(s)));
       if (spec.points || pts.length === 1) pts.forEach((p) => lines.push(dot(p, color)));
       if (c.spot?.keys && inFocus(c, series.col.index, null)) {
         // The stretch the headline is about, in the accent colour on top of its own line.
@@ -370,7 +375,7 @@ function paint(c: Ctx, plan: Plan, endNames: boolean): boolean {
   for (let i = 0; i < n; i++) {
     const [x0, x1] = edges(i);
     const hit = addHit(c, {
-      title: P.categories[i],
+      title: inFull(P, i),
       rows: P.series.map((series, s) => {
         const v = series.values[i];
         const part = stack === "percent" && isStacked(s) ? st.share[s][i] : null;

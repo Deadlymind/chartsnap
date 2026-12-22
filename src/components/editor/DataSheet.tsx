@@ -4,7 +4,7 @@ import { useRef, type KeyboardEvent } from "react";
 import { t } from "@/i18n";
 import { transposeDoc, widthOf } from "@/lib/chart/document";
 import { MAX_COLS } from "@/lib/chart/parse";
-import { columnCount, rowCount } from "@/lib/chart/presentation";
+import { columnCount, printCount, rowCount } from "@/lib/chart/presentation";
 import { emptyData, type DataState } from "@/lib/chart/types";
 import { useSize } from "../chart/useSize";
 import { Check, Select } from "../ui/fields";
@@ -123,7 +123,7 @@ export function DataSheet({ open, onOpen, onHeight, onFile, onPaste, book, onWor
           </button>
         </Menu>
         <p translate="no">
-          {ds.rowCount < ds.totalRows ? t("Showing {visible} of {total} rows.", { visible: ds.rowCount, total: ds.totalRows }) : `${rowCount(ds.totalRows)} × ${columnCount(width)}`}
+          {ds.rowCount < ds.totalRows ? t("Showing {visible} of {total} rows.", { visible: printCount(ds.rowCount), total: printCount(ds.totalRows) }) : `${rowCount(ds.totalRows)} × ${columnCount(width)}`}
         </p>
         <button type="button" className="icon data-fold" aria-expanded={open} aria-label={open ? "Hide the table" : "Show the table"} title={open ? "Hide the table" : "Show the table"} onClick={() => onOpen(!open)}>
           {open ? <PanelBottomClose size={20} strokeWidth={2} aria-hidden="true" /> : <PanelBottomOpen size={20} strokeWidth={2} aria-hidden="true" />}

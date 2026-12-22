@@ -38,6 +38,9 @@ function placesIn(calendar: Calendar, labels: string[]): number[] | null {
 /** True when every label is a weekday. */
 export const areWeekdays = (labels: string[]) => labels.length > 0 && known().days.some((days) => placesIn(days, labels.map(plain)) !== null);
 
+/** True when every label is a time of day: 08:00, 9 am. */
+export const areClockTimes = (labels: string[]) => labels.length > 0 && labels.every((label) => /^\s*\d{1,2}(?:[:.h]\d{2}(?:\s*[ap]\.?m\.?)?|\s*[ap]\.?m\.?)\s*$/i.test(label));
+
 /** True when text labels carry their own order: Jan, Feb, Mar or Week 1, Week 2 or 18–24, 25–34. */
 export function labelsInOrder(labels: string[]): boolean {
   const list = labels.map((label) => plain(label.trim()));

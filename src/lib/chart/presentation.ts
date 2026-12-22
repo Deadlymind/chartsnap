@@ -2,8 +2,14 @@ import { locale, plural, t } from "@/i18n";
 import { MAX_COLS, MAX_ROWS, buildDataset, type Trimmed } from "./parse";
 import { CHART_TYPES, NUMERIC_X, SEEDED_FIELDS, uid, type Annotation, type ChartDoc, type ChartSpec, type DataState, type Dataset } from "./types";
 
-export const rowCount = (count: number) => plural(count, "{count} row", "{count} rows");
+/** A number of things with the separators of the language: 5,000. */
+export const printCount = (count: number) => count.toLocaleString(locale() === "en" ? "en-GB" : locale(), { numberingSystem: "latn" });
+
+export const rowCount = (count: number) => plural(count, "{count} row", "{count} rows").replace(String(count), printCount(count));
 export const columnCount = (count: number) => plural(count, "{count} column", "{count} columns");
+
+/** How many rows a table has under its header. */
+export const dataRows = (data: DataState) => rowCount(Math.max(0, data.cells.length - (data.hasHeader ? 1 : 0)));
 
 /** What did not fit into the table, or nothing. */
 export function leftOut({ total, wide }: Trimmed): string | undefined {

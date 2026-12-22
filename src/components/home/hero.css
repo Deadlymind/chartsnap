@@ -186,15 +186,18 @@
 }
 
 .turns {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template: "kinds open" auto "fit fit" auto / minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
   gap: 8px 28px;
 }
 
+.turns .btn {
+  grid-area: open;
+}
+
 .turns .fit {
-  flex: 1 0 100%;
+  grid-area: fit;
   color: var(--ink-2);
   font-size: 0.9375rem;
   line-height: 1.35;
@@ -202,7 +205,8 @@
 
 .kinds {
   --paper: var(--ground);
-  flex: 0 1 524px;
+  grid-area: kinds;
+  max-width: 524px;
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 4px;
@@ -233,8 +237,13 @@
 }
 
 .kinds .thumb {
+  width: min(76px, 100%);
   height: 44px;
   direction: ltr;
+}
+
+.kinds .thumb svg {
+  width: 100%;
 }
 
 .kinds label:hover {
@@ -282,6 +291,17 @@
   text-decoration: underline;
 }
 
+/* No room beside the kinds: the button moves down to their reason. */
+@media (max-width: 1140px) {
+  .turns {
+    grid-template: "kinds kinds" auto "fit open" auto / minmax(0, 1fr) auto;
+  }
+
+  .picture {
+    max-height: 64vw;
+  }
+}
+
 @media (max-width: 900px) {
   .banner {
     grid-template-columns: minmax(0, 1fr);
@@ -323,6 +343,7 @@
 
   .picture {
     height: 300px;
+    max-height: none;
   }
 
   .copy {
@@ -386,13 +407,12 @@
     text-align: center;
   }
 
-  .turns .btn {
-    flex: 1 1 100%;
-    order: 1;
+  .turns {
+    grid-template: "kinds" auto "fit" auto "open" auto / minmax(0, 1fr);
   }
 
   .kinds {
-    flex: 1 1 100%;
+    max-width: none;
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }

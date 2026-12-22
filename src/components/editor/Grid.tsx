@@ -5,8 +5,9 @@ import { t } from "@/i18n";
 import { toast } from "@/kit";
 import { dropRow, insertColumn, insertRow, replaceData, widthOf, writeCells } from "@/lib/chart/document";
 import { MAX_COLS, MAX_ROWS, columnLetter, detectDelimiter, isBlank, parseDate, parseDelimited, parseNumber, trimGrid } from "@/lib/chart/parse";
-import { leftOut, rowCount } from "@/lib/chart/presentation";
+import { dataRows, leftOut, rowCount } from "@/lib/chart/presentation";
 import { estimateWidth } from "@/lib/chart/svg";
+import type { Scene } from "@/lib/chart/render";
 import type { DataState, Dataset } from "@/lib/chart/types";
 import { Menu } from "../ui/Menu";
 import { ColumnMenu } from "./ColumnMenu";
@@ -31,7 +32,20 @@ const useRowHeight = () =>
 /** The width of a column that shows its name and its first cells in full, within reason. `tools` is the room its buttons take. */
 function roomFor(name: string, cells: string[][], col: number, tools: number): number {
   const widest = cells.slice(0, 80).reduce((most, line) => Math.max(most, estimateWidth(line[col] ?? "", 15)), 0);
-  return Math.round(Math.min(260, Math.max(104, estimateWidth(name, 15, 700) + 24 + tools, widest + 26)));
+  return Math.round(Math.min(260, Math.max(104, estimateWidth(name, 15, 700) + 24 + tools, widest + 38)));
+}
+
+/** What each column is drawn in: its colour, or the accent beside the quiet tone when only some of its rows are in focus. */
+function swatches(scene: Scene, focused: boolean): Map<number, string> {
+  const out = new Map(scene.series.map((series) => [series.col, series.color]));
+  if (!focused) return out;
+  const seen = new Map<number, string[]>();
+  for (const { col, fill } of scene.marks) {
+    const fills = seen.get(col) ?? [];
+    if (fills.length < 2 && !fills.includes(fill)) seen.set(col, [...fills, fill]);
+  }
+  for (const [col, [first, second]] of seen) if (out.has(col)) out.set(col, second ? `linear-gradient(90deg, ${first} 50%, ${second} 0)` : first);
+  return out;
 }
 
 type Write = (row: number, col: number, value: string) => void;
@@ -89,8 +103,13 @@ const Cells = memo(function Cells({ row, n, raw, shown, kinds, decimal, onWrite,
 
 /** The table behind the chart. Only the rows in view are on the page, so five thousand of them stay quick. */
 export function Grid({ lit }: { lit: { row: number } | null }) {
-  const { doc, data, ds, scene, spec, edit } = useWork();
+  const { doc, data, ds, scene, spec, lit: focus, edit } = useWork();
   const { cells, hasHeader } = doc.data;
+  /** For handlers that must not change with every keystroke, or every row would be drawn again. */
+  const latest = useRef(doc);
+  useEffect(() => {
+    latest.current = doc;
+  }, [doc]);
   const height = useRowHeight();
   const scroller = useRef<HTMLDivElement>(null);
   const [view, setView] = useState({ top: 0, tall: 420 });
@@ -106,7 +125,7 @@ export function Grid({ lit }: { lit: { row: number } | null }) {
     [ds, width],
   );
   const kept = useMemo(() => (doc.data.filters.length > 0 ? new Set(ds.at) : null), [ds, doc.data.filters]);
-  const colours = new Map(scene.series.map((series) => [series.col, series.color]));
+  const colours = useMemo(() => swatches(scene, focus !== null && spec.type !== "heatmap"), [scene, focus, spec.type]);
   const names = [...kinds].map((_, col) => ds.columns[col]?.name ?? columnLetter(col));
   const widths = names.map((name, col) => roomFor(name, data.cells, col, (height > 31 ? 40 : 28) + (colours.has(col) ? 17 : 0)));
 
@@ -199,18 +218,20 @@ export function Grid({ lit }: { lit: { row: number } | null }) {
       const block = parseDelimited(text, text.includes("\t") ? "\t" : detectDelimiter(text), false);
       while (block.length > 0 && block[block.length - 1].every((cell) => cell === "")) block.pop();
       if (block.length === 0) return;
-      const nothing = cells.every((line) => line.every((cell) => cell.trim() === ""));
-      if (nothing || (row === 0 && col === 0) || ds.totalRows === 0) {
+      const { cells: old, hasHeader: headed } = latest.current.data;
+      const empty = old.slice(headed ? 1 : 0).every((line) => line.every((cell) => cell.trim() === ""));
+      if (empty || (row === 0 && col === 0)) {
         const table = trimGrid(block);
-        edit((now) => replaceData(now, table.rows));
-        toast.success(t("Pasted {rows}", { rows: rowCount(table.rows.length) }), { description: leftOut(table) });
+        const next = replaceData(latest.current, table.rows);
+        edit(() => next);
+        toast.success(t("Pasted {rows}", { rows: dataRows(next.data) }), { description: leftOut(table) });
         return;
       }
       const fits = block.slice(0, MAX_ROWS + body - row).map((line) => line.slice(0, MAX_COLS - col));
       edit((now) => ({ ...now, data: writeCells(now.data, row, col, fits) }));
       toast.success(t("Pasted {size} cells", { size: `${fits.length} × ${Math.max(...fits.map((line) => line.length))}` }));
     },
-    [body, cells, ds.totalRows, edit],
+    [body, edit],
   );
 
   const drop = (row: number) => edit((now): typeof now => ({ ...now, data: rows > 1 ? dropRow(now.data, row) : blankRow(now.data, row) }));

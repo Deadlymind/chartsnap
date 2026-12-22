@@ -5,6 +5,8 @@ import { expect, test, type Page } from "@playwright/test";
 import * as XLSX from "xlsx";
 import { overflow, settle, shoot, sizes, watch } from "./site";
 
+const grid = (page: Page) => page.locator(".data .grid");
+
 /** The chart on the page, found by what a screen reader says about it. */
 const chart = (page: Page, says: string | RegExp) => page.getByRole("group", { name: says });
 
@@ -224,6 +226,8 @@ test.describe("the chart maker", () => {
     await expect(chart(page, /“Croissant made up 53% of the total”/)).toBeVisible();
     await page.waitForTimeout(400);
     await shoot(page, "chartsnap-finding");
+    await page.getByRole("button", { name: "Copy all" }).click();
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toMatch(/Croissant made up 53% of the total\. 9,000 of [\d,]+\.\n/);
     await page.locator(".findings").getByRole("button", { name: /^Add as a note/ }).first().click();
     await page.getByRole("tab", { name: "Notes" }).click();
     expect(await page.locator(".notes > li").count()).toBeGreaterThanOrEqual(1);
@@ -231,6 +235,35 @@ test.describe("the chart maker", () => {
     await page.getByRole("tabpanel").getByRole("textbox", { name: "Headline" }).fill("Butter wins");
     await expect(chart(page, /“Butter wins”/)).toBeVisible();
     await expect(page.getByRole("checkbox", { name: "Rewrite it when the numbers change" })).not.toBeChecked();
+  });
+
+  test("asks about a headline that the numbers no longer back", async ({ page }) => {
+    await page.setViewportSize(sizes.desktop);
+    await page.goto("/editor/?sample=bakery");
+    await settle(page);
+    const query = page.locator(".query");
+    const loaf = page.getByRole("textbox", { name: "Row 1, column B" });
+    // A small change is no news.
+    await loaf.fill("1,900");
+    await expect(chart(page, /“Croissants are the best seller”/)).toBeVisible();
+    await page.waitForTimeout(300);
+    await expect(query).toBeEmpty();
+    await loaf.fill("4,100");
+    await expect(query).toContainText("Does the headline still hold?");
+    await expect(query).toContainText("Sourdough loaf came out on top with 4,100");
+    await expect(page.locator(".headline-spot")).toHaveAttribute("data-doubt", /.*/);
+    await page.waitForTimeout(400);
+    await shoot(page, "chartsnap-query");
+    await query.getByRole("button", { name: "It still holds" }).click();
+    await expect(query).toBeEmpty();
+    await page.locator(".bar").getByRole("button", { name: "Undo" }).click();
+    await query.getByRole("button", { name: "Use the new one" }).click();
+    await expect(chart(page, /“Sourdough loaf came out on top with 4,100”/)).toBeVisible();
+    await expect(query).toBeEmpty();
+    // From now on it follows the numbers by itself.
+    await loaf.fill("4,300");
+    await expect(chart(page, /“Sourdough loaf came out on top with 4,300”/)).toBeVisible();
+    await expect(query).toBeEmpty();
   });
 
   test("ranks the kinds of chart and turns one into another", async ({ page }) => {
@@ -271,6 +304,7 @@ test.describe("the chart maker", () => {
     await expect(page.getByRole("textbox", { name: "Chart name" })).toHaveValue("harbour");
     await page.getByLabel("Worksheet", { exact: true }).selectOption({ label: "Ports" });
     await expect(chart(page, /Visits by Port, 3 rows/)).toBeVisible();
+    await page.waitForTimeout(500);
     await shoot(page, "chartsnap-workbook");
     // Opening a file can be undone like everything else.
     await page.locator(".bar").getByRole("button", { name: "Undo" }).click();
@@ -302,10 +336,35 @@ test.describe("the chart maker", () => {
     const field = dialog.getByRole("textbox");
     await expect(field).toBeFocused();
     await field.fill("Ort;Umsatz\nOslo;1.250,50\nBergen;980,25");
-    await expect(dialog.getByRole("status")).toHaveText("Read as 3 rows × 2 columns.");
+    await expect(dialog.getByRole("status")).toHaveText("Read as 2 rows × 2 columns.");
+    // What will arrive, read the way the table reads it.
+    await expect(dialog.getByRole("columnheader", { name: "Umsatz Number" })).toBeVisible();
+    await expect(dialog.getByRole("row", { name: "Oslo 1,250.50" })).toBeVisible();
     await shoot(page, "chartsnap-paste");
     await dialog.getByRole("button", { name: "Use this data" }).click();
     await expect(chart(page, /Umsatz by Ort, 2 rows. Highest: Oslo: 1.250,50/)).toBeVisible();
+  });
+
+  test("holds five thousand rows without holding up the page", async ({ page }) => {
+    await page.goto("/editor/");
+    await settle(page);
+    const start = Date.UTC(2010, 0, 1);
+    const rows = Array.from({ length: 5200 }, (_, i) => `${new Date(start + i * 86_400_000).toISOString().slice(0, 10)},${(Math.sin(i / 90) * 40 + 100 + (i % 7)).toFixed(1)}`);
+    await openFile(page, csv("days.csv", ["Day,Visitors", ...rows].join("\n")));
+    await expect(chart(page, /^Line chart.*Visitors by Day, 5,000 rows/)).toBeVisible();
+    await expect(page.getByText("Only the first 5,000 rows are used. The table has 5,200 rows.")).toBeVisible();
+    // Only the rows in sight are on the page.
+    expect(await grid(page).locator("tbody tr").count()).toBeLessThan(80);
+    await shoot(page, "chartsnap-long");
+    for (const kind of ["Scatter", "Histogram", "Area"]) {
+      await page.getByRole("radiogroup", { name: "Kind of chart" }).getByRole("radio", { name: new RegExp(`^${kind}`) }).check();
+      await expect(chart(page, new RegExp(`^${kind}`))).toBeVisible();
+    }
+    const first = page.getByRole("textbox", { name: "Row 1, column B" });
+    await first.fill("900");
+    await expect(chart(page, /Highest: 1 Jan 2010: 900/)).toBeVisible();
+    await grid(page).evaluate((box) => box.scrollTo({ top: box.scrollHeight }));
+    await expect(page.getByRole("textbox", { name: "Row 5000, column B" })).toBeVisible();
   });
 
   test("starts empty, and grows from what is typed", async ({ page }) => {
@@ -332,7 +391,7 @@ test.describe("the chart maker", () => {
     await page.locator(".bar").getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.locator(".bar").getByText("Saved in this browser")).toBeVisible();
     await page.getByRole("textbox", { name: "Chart name" }).fill("Where they came from");
-    await expect(page.locator(".bar").getByText("Not saved yet")).toBeVisible();
+    await expect(page.locator(".bar").getByText("Draft kept in this browser")).toBeVisible();
     await page.keyboard.press("ControlOrMeta+S");
     await expect(page.locator(".bar").getByText("Saved in this browser")).toBeVisible();
     await page.getByRole("button", { name: "Open", exact: true }).click();
@@ -430,6 +489,7 @@ test.describe("on a phone", () => {
     await cell.scrollIntoViewIfNeeded();
     await cell.fill("140");
     await expect(chart(page, /Highest: Feb: 140/)).toBeInViewport();
+    await page.waitForTimeout(500);
     await shoot(page, "chartsnap-phone-data");
     for (const name of ["Chart", "Look", "Notes", "Headline"]) {
       await dock.getByRole("button", { name, exact: true }).tap();
@@ -444,8 +504,51 @@ test.describe("on a phone", () => {
   });
 });
 
+// Closer than the pictures of whole pages: each part of the front page as a visitor sees it.
+test("the parts of the front page, one by one", async ({ page }) => {
+  await page.setViewportSize(sizes.desktop);
+  await page.goto("/");
+  await settle(page);
+  for (const part of ["corrections", "daily", "ads", "readings", "sizes"]) {
+    await page.locator(`.${part}`).first().evaluate((element) => window.scrollTo({ top: element.getBoundingClientRect().top + window.scrollY - 24, behavior: "instant" }));
+    await page.waitForTimeout(700);
+    await shoot(page, `chartsnap-part-${part}`);
+  }
+});
+
+test("a page that does not exist leads back to the desk", async ({ page }) => {
+  await page.setViewportSize(sizes.desktop);
+  await page.goto("/nowhere/");
+  await settle(page);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await shoot(page, "chartsnap-404");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.setViewportSize(sizes.phone);
+  await settle(page);
+  expect(await overflow(page)).toEqual([]);
+  await shoot(page, "chartsnap-404-phone");
+  await page.locator("main").getByRole("link").first().click();
+  await expect(page).not.toHaveURL(/nowhere/);
+});
+
+// Longer words and the other direction. Nothing may run out of the window or lie on top of something else.
+for (const lang of ["de", "ar"]) {
+  test(`holds the words of another language: ${lang}`, async ({ page }) => {
+    for (const size of ["desktop", "phone"] as const) {
+      await page.setViewportSize(sizes[size]);
+      for (const [at, address] of [["home", "/"], ["editor", "/editor/"]]) {
+        await page.goto(`${address}?lang=${lang}`);
+        await page.waitForFunction((wanted) => document.documentElement.lang === wanted, lang);
+        await settle(page, 700);
+        expect(await overflow(page), `${at} ${size}`).toEqual([]);
+        await shoot(page, `chartsnap-${lang}-${size}-${at}`);
+      }
+    }
+  });
+}
+
 // Between the sizes that every app is photographed at.
-for (const [name, viewport] of Object.entries({ small: { width: 360, height: 740 }, portrait: { width: 768, height: 1024 }, laptop: { width: 1024, height: 768 } })) {
+for (const [name, viewport] of Object.entries({ small: { width: 360, height: 740 }, portrait: { width: 768, height: 1024 }, laptop: { width: 1024, height: 768 }, large: { width: 1920, height: 1080 } })) {
   test(`fits a window ${viewport.width} pixels wide`, async ({ page }) => {
     await page.setViewportSize(viewport);
     for (const [at, address] of [["home", "/"], ["editor", "/editor/"]]) {

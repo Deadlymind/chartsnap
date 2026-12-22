@@ -1,5 +1,6 @@
 import { locale, t } from "@/i18n";
 import { spell } from "../calendar";
+import { dateNames } from "../dates";
 import { formatValue } from "../format";
 import type { DataShape } from "../shape";
 import type { Annotation, ChartSpec, Column, Focus } from "../types";
@@ -13,9 +14,16 @@ export interface Finding {
   proof: string;
   /** 0 to 100: how much of a story it is. */
   score: number;
+  /** Which way it goes, for findings that can turn round while they stay about the same thing. */
+  way?: string;
+  /** How far: a ratio or a share. */
+  much?: number | null;
   focus: Focus;
   notes: Annotation[];
 }
+
+/** More than this is not news any more. */
+export const MOST_FINDINGS = 12;
 
 /** One series in reading order, without its gaps. */
 export interface Walk {
@@ -56,8 +64,16 @@ export function speaker(spec: ChartSpec): Speaker {
 
 /** The name of a category as the data knows it. It survives a change of language. */
 export const keyOf = (x: Column | null, row: number) => (x ? (x.keys?.[row] ?? x.raw[row]) : String(row + 1));
-/** The name of a category in a sentence. */
-export const nameOf = (x: Column | null, row: number) => (x ? spell(x.raw[row]) : String(row + 1));
+const saidDates = new WeakMap<Column, { lang: string; names: string[] }>();
+
+/** The name of a category in a sentence: "March" for Mar, "6 January" for 2025-01-06. */
+export function nameOf(x: Column | null, row: number): string {
+  if (!x) return String(row + 1);
+  if (x.type !== "date") return spell(x.raw[row]);
+  let said = saidDates.get(x);
+  if (said?.lang !== locale()) saidDates.set(x, (said = { lang: locale(), names: dateNames(x.raw, x.time, "sentence") }));
+  return spell(said.names[row]);
+}
 /** The name of a series in a sentence, without the unit in brackets. */
 export const seriesName = (col: Column) => col.name.replace(/\s*[([][^)\]]*[)\]]\s*$/, "") || col.name;
 
@@ -84,6 +100,9 @@ export function leap(ratio: number): Leap | null {
   if (ratio >= 0.32 && ratio <= 0.345) return "fell by two thirds";
   return null;
 }
+
+/** Direction and size of a change, for holding a headline against it later. */
+export const wayOf = (from: number, to: number): Pick<Finding, "way" | "much"> => ({ way: to > from ? "up" : "down", much: from > 0 && to > 0 ? to / from : null });
 
 /** From one level to another after a turning point. */
 export function sayShift(say: Speaker, col: Column, category: string, before: number, after: number): string {

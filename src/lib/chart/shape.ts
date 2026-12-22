@@ -1,4 +1,5 @@
-import { areWeekdays, labelsInOrder } from "./calendar";
+import { areClockTimes, areWeekdays, labelsInOrder } from "./calendar";
+import { whenOf, type When } from "./dates";
 import { extent } from "./stats";
 import type { ChartSpec, Column, Dataset } from "./types";
 
@@ -10,8 +11,8 @@ export interface DataShape {
   ordered: boolean;
   /** The x column holds real dates. */
   timed: boolean;
-  /** The categories are days, so things happen "on" them and not "in" them. */
-  daily: boolean;
+  /** Things happen in March, on Mondays and at 14:00. */
+  when: When;
   /** Row numbers in reading order: by date or number when there is one. */
   order: number[];
   /** The plotted number columns. */
@@ -44,7 +45,7 @@ export function readShape(ds: Dataset, spec: Pick<ChartSpec, "x" | "series">): D
     x,
     ordered: !x || x.type !== "text" || labelsInOrder(words) || labelsInOrder(labels),
     timed: x?.type === "date",
-    daily: times.length > 1 ? (times[times.length - 1] - times[0]) / (times.length - 1) < 27 * 86_400_000 : areWeekdays(words) || areWeekdays(labels),
+    when: times.length > 0 ? whenOf(labels, times) : areClockTimes(labels) ? "at" : areWeekdays(words) || areWeekdays(labels) ? "on" : "in",
     order,
     series,
     numeric,

@@ -4,11 +4,12 @@
  * is about and, where it helps, something to draw on the chart.
  */
 import { readShape } from "../shape";
-import { uid, type Annotation, type ChartSpec, type Dataset } from "../types";
+import { uid, type Annotation, type ChartSpec, type Dataset, type Story } from "../types";
 import { linkFindings, pairFindings, raceFindings, tableFindings } from "./many";
 import { outlierFinding, peakFindings, rankFindings, shiftFinding, spreadFindings, stepFindings, trendFinding, waterfallFindings } from "./one";
-import { speaker, walk, type Finding } from "./speak";
+import { MOST_FINDINGS, speaker, walk, type Finding } from "./speak";
 
+export { doubtOf, factsOf } from "./check";
 export type { Finding } from "./speak";
 
 /** Everything worth saying about the plotted data, the strongest first. */
@@ -53,11 +54,14 @@ export function findStories(ds: Dataset, spec: ChartSpec): Finding[] {
     .filter((f): f is Finding => f !== null)
     .sort((a, b) => b.score - a.score)
     .filter((f) => !seen.has(f.title) && seen.add(f.title))
-    .slice(0, 12);
+    .slice(0, MOST_FINDINGS);
 }
 
 /** The finding a story points at. "auto", and a story that no longer holds, take the strongest one. */
 export const pickStory = (findings: Finding[], id: string): Finding | null => findings.find((f) => f.id === id) ?? findings[0] ?? null;
+
+/** Lets one finding write the headline. The strongest one is followed even when another takes its place. */
+export const storyOf = (findings: Finding[], finding: Finding): Story => ({ id: finding === findings[0] ? "auto" : finding.id, title: true, color: true, mark: true });
 
 /** A finding as notes that stay on the chart while the headline says something else. */
 export function notesOf(finding: Finding): Annotation[] {

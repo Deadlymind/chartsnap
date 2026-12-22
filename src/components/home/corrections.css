@@ -197,6 +197,11 @@
 }
 
 @media (max-width: 560px) {
+  .routes div {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
   .correction[data-wide],
   .pair {
     grid-template: auto / minmax(0, 1fr);

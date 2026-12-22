@@ -1,4 +1,5 @@
 /** Every change that touches a chart and its table together, as plain functions from one document to the next. */
+import { NO_FACTS, moveFacts } from "./findings/check";
 import { buildDataset, detectHeader, importGrid, suggestMapping, transposeCells } from "./parse";
 import { defaultSpec, uid, type Annotation, type ChartDoc, type ChartSpec, type DataState, type Dataset, type Story } from "./types";
 
@@ -78,6 +79,7 @@ function remapColumns(doc: ChartDoc, to: (col: number) => number | null, cells: 
       label: one(spec.label),
       colors: record(spec.colors),
       focus: spec.focus && { ...spec.focus, series: list(spec.focus.series) },
+      checked: spec.checked && moveFacts(spec.checked, to),
       annotations: spec.annotations
         .filter((a) => !((a.kind === "point" || a.kind === "mean") && to(a.series) === null))
         .map((a) => (a.kind === "point" || a.kind === "mean" ? { ...a, series: to(a.series) as number } : a)),
@@ -159,7 +161,7 @@ export function replaceData(doc: ChartDoc, rows: string[][], name?: string): Cha
     spec: {
       ...spec,
       ...mapping,
-      ...(fresh ? { story: AUTO_STORY, title: "" } : {}),
+      ...(fresh ? { story: AUTO_STORY, title: "", checked: undefined } : { checked: NO_FACTS }),
       subtitle: lent.subtitle ? "" : spec.subtitle,
       source: lent.source ? "" : spec.source,
       palette: lent.palette ? base.palette : spec.palette,

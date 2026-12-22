@@ -18,12 +18,18 @@ export interface Work {
   found: Finding[];
   /** The finding that the headline, the colours or the evidence come from. */
   story: Finding | null;
+  /** Set when the headline was written for other numbers, with what they say now. */
+  doubt: { now: Finding | null } | null;
   /** What stands in the accent colour, whether the headline or the visitor chose it. */
   lit: Focus | null;
   scene: Scene;
   /** Changes with the same label in quick succession are undone in one step. */
   edit: (change: (doc: ChartDoc) => ChartDoc, label?: string) => void;
   set: (patch: Partial<ChartSpec>, label?: string) => void;
+  /** Keeps a headline in somebody's own words, and what the numbers said when it was written. */
+  write: (title: string, label?: string) => void;
+  /** Lets a finding write the headline, colour the chart and draw its evidence. */
+  tell: (finding: Finding) => void;
 }
 
 export const WorkContext = createContext<Work | null>(null);

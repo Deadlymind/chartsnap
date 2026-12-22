@@ -1,6 +1,6 @@
 import { kept } from "../kept";
 import { SAMPLES, sampleDoc } from "./samples";
-import { LEGACY_LOOK, defaultSpec, emptyData, uid, type ChartDoc, type ChartSpec } from "./types";
+import { LEGACY_LOOK, defaultSpec, emptyData, uid, type ChartDoc, type ChartSpec, type Claim, type Facts } from "./types";
 
 const SAVED_KEY = "chartsnap:charts:v1";
 /** The draft of the versions before 2026. It moves to the shared draft store the first time it is found. */
@@ -9,6 +9,14 @@ const OLD_DRAFT_KEY = "chartsnap:current:v1";
 const HANDOVER_KEY = "chartsnap:handover";
 
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+
+/** Facts are only a memory. Damaged ones are forgotten, and the headline goes unasked. */
+function readFacts(raw: unknown): Facts | undefined {
+  if (!isRecord(raw) || typeof raw.view !== "string" || typeof raw.sum !== "string" || !isRecord(raw.said) || !Array.isArray(raw.figures)) return undefined;
+  const isClaim = (claim: unknown): claim is Claim => isRecord(claim) && typeof claim.way === "string" && typeof claim.keys === "string" && Array.isArray(claim.series) && (claim.much === null || typeof claim.much === "number");
+  const said = Object.entries(raw.said).filter((entry): entry is [string, Claim] => isClaim(entry[1]));
+  return { view: raw.view, sum: raw.sum, said: Object.fromEntries(said), figures: raw.figures.map(String) };
+}
 
 /** Fills in anything missing, so charts saved by an older version still open, and look the way they did. */
 export function normalizeDoc(raw: unknown): ChartDoc | null {
@@ -27,6 +35,7 @@ export function normalizeDoc(raw: unknown): ChartDoc | null {
   spec.lineSeries = Array.isArray(spec.lineSeries) ? spec.lineSeries : [];
   spec.ownColors = Array.isArray(spec.ownColors) ? spec.ownColors : [];
   spec.colors = isRecord(spec.colors) ? spec.colors : {};
+  spec.checked = readFacts(given.checked);
   const data = raw.data as Partial<ChartDoc["data"]>;
   const cells = (data.cells as unknown[]).map((row) => (Array.isArray(row) ? row.map((c) => String(c ?? "")) : []));
   return {
