@@ -53,7 +53,8 @@ export function Hero() {
         legend: "none",
         margin: 0,
         textScale: textScaleFor(size.width, size.height, size.width < 600 ? 12.5 : 15),
-        grid: type === "column" || type === "bar" ? "none" : "auto",
+        // Bars with numbers of their own go without a scale. Here it stays, to pull them by.
+        grid: type === "column" ? "horizontal" : type === "bar" ? "vertical" : "auto",
         labels: "on",
         labelAt: "foot",
         ...(type === "donut" ? {} : { axisMin: 0, axisMax: top }),

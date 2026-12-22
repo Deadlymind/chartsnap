@@ -1,7 +1,7 @@
 import { t } from "@/i18n";
 import { inkOn } from "../palettes";
 import { el, truncate, wrapText, type SvgNode } from "../svg";
-import { annotate } from "./annotate";
+import { annotate, hasLevels } from "./annotate";
 import { PERCENT, PERCENT_UNIT, countsWhole, onLines, valueScale } from "./axis";
 import { addHit, addMark, fmtData, fmtFull, fmtTyped, inFocus, inFull, label, layer, printed, sharedUnit, tickLabels, toneOf, type Ctx, type Prepared } from "./context";
 import { frame, legendAt } from "./frame";
@@ -42,6 +42,7 @@ export function drawHorizontal(c: Ctx, P: Prepared): void {
   const slots = stacked ? 1 : Math.max(1, P.series.length);
   const labelTips = !stacked && (spec.labels === "on" || (spec.labels === "auto" && P.series.length === 1));
   const labelSegments = stacked && spec.labels !== "off";
+  const atFoot = spec.labelAt === "foot" || hasLevels(spec);
   // Bars that carry their own numbers need neither grid nor scale.
   const bare = on && spec.grid === "auto" && !spec.xTitle.trim() && ((labelTips && P.series.length === 1) || (stack === "percent" && labelSegments));
 
@@ -69,6 +70,19 @@ export function drawHorizontal(c: Ctx, P: Prepared): void {
   // Bars with their own numbers run to the edge instead of the next round number.
   const end = bare && stack !== "percent" && spec.axisMax === null && hi > 0 ? hi : scale.max;
   const start = bare && stack !== "percent" && spec.axisMin === null && lo < 0 ? lo * 1.02 : scale.min;
+  // Below zero the numbers stand to the left of their bars, so the longest one needs room next to the names.
+  const edge = plot.x;
+  let dip = 0;
+  if (labelTips && !atFoot && start < 0) {
+    P.series.forEach((series, s) => {
+      series.values.forEach((v, i) => {
+        if (v !== null && v < 0) dip = Math.max(dip, c.measure(texts[s][i], fs, 600) + fs * 0.7 - ((clamp(v, start, end) - start) / (end - start)) * (plot.w - tipW));
+      });
+    });
+    dip = Math.min(dip, plot.w * 0.4);
+  }
+  plot.x += dip;
+  plot.w -= dip;
   const px = (v: number) => plot.x + ((clamp(v, start, end) - start) / (end - start)) * plot.w;
   const zero = px(0);
 
@@ -112,7 +126,7 @@ export function drawHorizontal(c: Ctx, P: Prepared): void {
   for (let i = 0; i < n; i += every) {
     const hot = !!c.spot?.keys?.has(P.categories[i]);
     const o = { anchor: on ? ("start" as const) : ("end" as const), fill: c.ink.ink, weight: hot ? 700 : 400 };
-    const x = on ? plot.x - left + (yTitle ? fs * 1.7 : 0) : plot.x - fs * 0.7;
+    const x = on ? edge - left + (yTitle ? fs * 1.7 : 0) : edge - fs * 0.7;
     const room = Math.max(1, Math.min(3, Math.floor((band * every) / (fs * 1.2))));
     const lines = widest > catW && room > 1 ? wrapText(names[i], catW, fs, o.weight, c.measure, room) : [truncate(names[i], catW, fs, o.weight, c.measure)];
     lines.forEach((line, k) => axes.push(label(c, line, x, cy(i) + fs * 0.35 + (k - (lines.length - 1) / 2) * fs * 1.15, o)));
@@ -149,7 +163,7 @@ export function drawHorizontal(c: Ctx, P: Prepared): void {
       if (labelTips && (barH + gap >= fs * 1.05 || (slots === 1 && band >= fs * 0.9))) {
         const near = !c.spot || inFocus(c, series.col.index, P.categories[i]);
         const anchor = v >= 0 ? "start" : "end";
-        const inside = spec.labelAt === "foot" && barH >= fs * 1.25 && c.measure(texts[s][i], fs, 600) <= box.w - fs;
+        const inside = atFoot && barH >= fs * 0.95 && c.measure(texts[s][i], fs, 600) <= box.w - fs;
         const from = inside ? zero : x;
         const at = { x: v >= 0 ? from + fs * 0.45 : from - fs * 0.45, y: y + barH / 2 + fs * 0.35 };
         words.push(label(c, texts[s][i], at.x, at.y, { anchor, weight: near ? 600 : 400, fill: inside ? inkOn(fill) : near ? c.ink.ink : c.ink.ink2 }));

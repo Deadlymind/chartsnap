@@ -1,10 +1,11 @@
 import { t } from "@/i18n";
 import { niceScaleFixed, type Scale } from "../format";
 import { inkOn } from "../palettes";
+import { parseNumber } from "../parse";
 import { el, truncate, type SvgNode } from "../svg";
 import { trendOf } from "../trend";
 import type { StackMode } from "../types";
-import { annotate } from "./annotate";
+import { annotate, hasLevels } from "./annotate";
 import { PERCENT, PERCENT_UNIT, countsWhole, drawNames, gutter, onLines, planNames, softZero, valueAxis, valueScale } from "./axis";
 import { addHit, addMark, fmtData, fmtFull, fmtTyped, inFocus, inFull, label, layer, sharedUnit, startOver, tickLabels, toneOf, type Ctx, type Prepared } from "./context";
 import { frame, legendAt, type LegendItem } from "./frame";
@@ -130,7 +131,8 @@ function paint(c: Ctx, plan: Plan, endNames: boolean): boolean {
   const labelBars = hasBars && !stacked && (spec.labels === "on" || (spec.labels === "auto" && bars.length === 1 && n <= 24));
   const labelSegments = stacked && (spec.labels === "on" || (spec.labels === "auto" && n <= 16));
   const labelPoints = spec.labels === "on" && roles.some((r) => r !== "bar");
-  const crossed = spec.trend !== "none" || spec.annotations.some((a) => a.kind === "mean" || (a.kind === "line" && a.axis === "value"));
+  /** Numbers of bars stand at their feet, out of the way of lines. */
+  const atFoot = spec.labelAt === "foot" || spec.trend !== "none" || hasLevels(spec);
   // Bars that carry their own numbers need neither grid nor scale.
   const bare = on && labelBars && spec.grid === "auto" && !spec.yTitle.trim() && bars.length === P.series.length && spec.trend === "none";
 
@@ -163,6 +165,11 @@ function paint(c: Ctx, plan: Plan, endNames: boolean): boolean {
   const xTitle = spec.xTitle.trim();
   const xPlan = planNames(c, P, band, { bars: hasBars, continuous, bounds: [fr.plot.x, endNames ? plot.x + plot.w + right : c.W - c.pad * 0.6], at: continuous ? xAt : undefined });
   plot.h = Math.max(20, plot.h - xPlan.height - (xTitle ? fs * 1.9 : 0));
+  // Below zero the numbers hang under their bars and points, so the lowest one needs room above the names.
+  const hanging = s0.min < 0 && ((labelBars && !atFoot) || labelPoints);
+  const dip = hanging ? clamp(fs * 1.5 - ((plan.lo[0] - s0.min) / (s0.max - s0.min)) * plot.h, 0, plot.h * 0.3) : 0;
+  plot.h -= dip;
+  const under = plot.y + plot.h + dip;
 
   const py = (v: number, axis = 0): number => {
     const s = scales[axis];
@@ -199,8 +206,8 @@ function paint(c: Ctx, plan: Plan, endNames: boolean): boolean {
       grid.push(el("line", { x1: x, y1: plot.y, x2: x, y2: plot.y + plot.h, stroke: c.ink.grid, "stroke-width": c.hair }));
     }
   }
-  const axes = [...axisLeft.words, ...axisRight.words, ...drawNames(c, xPlan, xLabels, plot.y + plot.h, (i) => i >= 0 && !!c.spot?.keys?.has(P.categories[i]))];
-  if (xTitle) axes.push(label(c, truncate(xTitle, plot.w, fs, 400, c.measure), plot.x + plot.w / 2, plot.y + plot.h + xPlan.height + fs * 1.1, { anchor: "middle" }));
+  const axes = [...axisLeft.words, ...axisRight.words, ...drawNames(c, xPlan, xLabels, under, (i) => i >= 0 && !!c.spot?.keys?.has(P.categories[i]))];
+  if (xTitle) axes.push(label(c, truncate(xTitle, plot.w, fs, 400, c.measure), plot.x + plot.w / 2, under + xPlan.height + fs * 1.1, { anchor: "middle" }));
 
   /* ---- bars */
   const slots = stacked ? 1 : Math.max(1, bars.length);
@@ -241,8 +248,7 @@ function paint(c: Ctx, plan: Plan, endNames: boolean): boolean {
       addMark(c, P, s, i, fill, { kind: "box", ...box }, { x: x + barW / 2, y });
       if (!labelBars || !(roomy || spec.labels === "on") || c.measure(texts[i], fs, 600) > (slots === 1 ? band : barW + gap * 2 + fs * 0.4)) continue;
       const near = !c.spot || inFocus(c, series.col.index, P.categories[i]);
-      // Reference lines run through the tops of the bars, so the numbers move down to their feet.
-      const foot = (crossed || spec.labelAt === "foot") && box.h >= fs * 2 && c.measure(texts[i], fs, 600) <= barW - fs * 0.3;
+      const foot = atFoot && box.h >= fs * 2 && c.measure(texts[i], fs, 600) <= barW - fs * 0.3;
       const at = { x: x + barW / 2, y: foot ? (v >= 0 ? zero - fs * 0.55 : zero + fs * 1.25) : v >= 0 ? y - fs * 0.45 : y + fs * 1.15 };
       words.push(label(c, texts[i], at.x, at.y, { anchor: "middle", weight: near ? 600 : 400, fill: foot ? inkOn(fill) : near ? c.ink.ink : c.ink.ink2 }));
       take(c, texts[i], at.x, at.y, { anchor: "middle", weight: 600 });
@@ -313,19 +319,59 @@ function paint(c: Ctx, plan: Plan, endNames: boolean): boolean {
     }
   }
 
+  /** The average of a stretch, and how far its line reaches. */
+  const meanOf = (from: string, to: string, col: number) => {
+    const at = stretchMean(P, from, to, col);
+    if (!at) return null;
+    return hasBars
+      ? { value: at.value, lo: cx(at.first) - groupW / 2 - fs * 0.25, hi: cx(at.last) + groupW / 2 + fs * 0.25 }
+      : { value: at.value, lo: cx(at.first), hi: cx(at.last) };
+  };
+
   // Values on points: every one when there are few, otherwise the last.
   if (labelPoints) {
+    // Averages and other level lines are drawn later, but they run close to the points. So they claim their room first.
+    const across = (value: number) => ({ value, lo: plot.x, hi: plot.x + plot.w });
+    const levels = [
+      s0.min < 0 && s0.max > 0 ? across(0) : null,
+      ...spec.annotations.map((a) => (a.kind === "mean" ? meanOf(a.from, a.to, a.series) : a.kind === "line" && a.axis === "value" ? across(parseNumber(a.value, c.ds.decimal)?.value ?? Infinity) : null)),
+    ].flatMap((at) => (at && at.value >= s0.min && at.value <= s0.max ? [{ ...at, y: py(at.value) }] : []));
+    c.paths.push(...levels.map(({ lo, hi, y }) => [{ x: lo, y }, { x: hi, y }]));
     P.series.forEach((series, s) => {
       if (roles[s] === "bar") return;
       const idx = series.values.map((v, i) => (v === null ? -1 : i)).filter((i) => i >= 0);
       for (const i of n <= 12 ? idx : idx.slice(-1)) {
         if (endNames && i === n - 1) continue;
-        const text = fmtData(c, series.values[i] as number, series.col);
+        const v = series.values[i] as number;
+        const text = fmtData(c, v, series.col);
         const w = c.measure(text, fs, 600);
-        const x = clamp(cx(i), plot.x + w / 2, plot.x + plot.w + right - w / 2 - 2);
-        const y = topOf(s, i) - fs * 0.65;
-        words.push(label(c, text, x, y, { anchor: "middle", weight: 600, fill: c.ink.ink }));
-        take(c, text, x, y, { anchor: "middle", weight: 600 });
+        const top = topOf(s, i);
+        const box = (aside: number, y: number): Rect => ({ x: clamp(cx(i) + aside * fs - w / 2, plot.x, plot.x + plot.w + right - w - 2), y: y - fs * 0.85, w, h: fs * 1.1 });
+        const above = (aside: number, lift = 0) => box(aside, top - fs * (0.65 + lift));
+        const below = (aside: number, drop = 0) => box(aside, top + fs * (1.2 + drop));
+        const free = (one: Rect) => one.y + one.h <= under;
+        // Where two lines run close together, the number of the upper one stands above and that of the lower one below.
+        const gaps = P.series.map((other, o) => (roles[o] === "bar" || other.values[i] === null ? 0 : topOf(o, i) - top)).filter((gapTo) => Math.abs(gapTo) < fs * 2.4);
+        const upper = gaps.some((gapTo) => gapTo < 0);
+        const lower = gaps.some((gapTo) => gapTo > 0);
+        const wanted = upper === lower ? [above, below] : upper ? [below] : [above];
+        // The filled side of an area is no place for words.
+        const solid = roles[s] === "area" && (isStacked(s) || (on && solo));
+        const open = (solid ? (v < 0 ? [below] : [above]) : wanted).filter((side) => side === above || free(below(0)));
+        const sides = open.length > 0 ? open : [above];
+        const spots = [
+          ...sides.map((side) => side(0)),
+          ...sides.flatMap((side) => [side(0.8), side(-0.8)]),
+          ...(sides[0] === above ? levels.filter(({ y }) => y < top && top - y < fs * 2.5).map(({ y }) => box(0, y - fs * 0.4)) : []),
+          ...sides.flatMap((side) => [side(0, 0.6), side(0, 1.2)]),
+        ].filter(free);
+        const spot = clearest(c, spots);
+        // On top of bars a number needs paper behind it.
+        if (hasBars) words.push(...flag(c, text, spot, { weight: 600, fill: c.ink.ink }));
+        else {
+          words.push(label(c, text, spot.x + w / 2, spot.y + fs * 0.85, { anchor: "middle", weight: 600, fill: c.ink.ink }));
+          c.taken.push(spot);
+        }
       }
     });
   }
@@ -403,13 +449,7 @@ function paint(c: Ctx, plan: Plan, endNames: boolean): boolean {
       const isBar = roles[s] === "bar";
       return { x: isBar ? slotX(s, i) + barW / 2 : cx(i), y: topOf(s, i), bar: isBar, below: isBar && (P.series[s].values[i] as number) < 0 };
     },
-    mean: (from, to, col) => {
-      const at = stretchMean(P, from, to, col);
-      if (!at) return null;
-      return hasBars
-        ? { value: at.value, lo: cx(at.first) - groupW / 2 - fs * 0.25, hi: cx(at.last) + groupW / 2 + fs * 0.25 }
-        : { value: at.value, lo: cx(at.first), hi: cx(at.last) };
-    },
+    mean: meanOf,
   });
 
   c.out.push(

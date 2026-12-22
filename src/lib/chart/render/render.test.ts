@@ -138,6 +138,43 @@ describe("a drawing", () => {
     }
   });
 
+  it("keeps its numbers clear of the names, of each other and of the average lines", () => {
+    const change = own("Quarter\tChange\nSpring\t12%\nSummer\t-8.5%\nAutumn\t6%\nWinter\t-9.8%", "column");
+    for (const [name, doc] of Object.entries({ umbrellas: sample("umbrellas"), bakery: sample("bakery"), budget: sample("budget"), change })) {
+      for (const type of ["column", "bar", "line", "area"] as const) {
+        for (const [width, height, px] of [[1280, 720, 19], [1080, 1080, 24], [1037, 440, 15], [700, 430, 15], [343, 300, 12.5]]) {
+          // The smaller ones stand on the front page, where the headline is not part of the chart.
+          const bare = width < 1080 ? { title: "", subtitle: "", source: "", margin: 0 } : {};
+          const scene = paint(asKind(doc, type), { width, height, labels: "on", textScale: textScaleFor(width, height, px), ...bare });
+          const at = `${name}, ${type}, ${width} wide`;
+          const words = nodes(scene.svg).filter((node) => node.tag === "text" && !node.attrs.transform);
+          const boxes = words.map((node) => {
+            const size = Number(node.attrs["font-size"]);
+            const w = estimateWidth(node.text ?? "", size, Number(node.attrs["font-weight"] ?? 400));
+            const anchor = node.attrs["text-anchor"] ?? "start";
+            return { text: node.text, x: Number(node.attrs.x) - (anchor === "end" ? w : anchor === "middle" ? w / 2 : 0), y: Number(node.attrs.y) - size * 0.72, w, h: size * 0.72 };
+          });
+          boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => expect(overlap(a, b), `${at}: “${a.text}” on “${b.text}”`).toBeLessThan(1)));
+          const layers = nodes(scene.svg).filter((node) => node.attrs["data-part"] === "words");
+          for (const { attrs } of layers.flatMap((node) => node.children).filter((node) => node.tag === "line")) {
+            const line = { x: Number(attrs.x1), y: Number(attrs.y1), w: Number(attrs.x2) - Number(attrs.x1), h: Number(attrs.y2) - Number(attrs.y1) };
+            for (const box of boxes) expect(overlap(box, { ...line, w: Math.max(line.w, 0.1), h: Math.max(line.h, 0.1) }), `${at}: a line through “${box.text}”`).toBe(0);
+          }
+        }
+      }
+    }
+  });
+
+  it("puts the number of the upper of two close lines above that of the lower one", () => {
+    for (const [width, height] of [[1280, 720], [480, 420]]) {
+      const scene = paint(own("Quarter\tPlan\tActual\nQ1\t120\t-40\nQ2\t-85\t-90\nQ3\t60\t55\nQ4\t-99\t-97", "line"), { width, height, labels: "on", legend: "top" });
+      const y = (text: string) => Number(nodes(scene.svg).find((node) => node.tag === "text" && node.text === text)?.attrs.y);
+      expect(y("−85")).toBeLessThan(y("−90"));
+      expect(y("60")).toBeLessThan(y("55"));
+      expect(y("−97")).toBeLessThan(y("−99"));
+    }
+  });
+
   it("can be asked for letters of a certain height", () => {
     const scale = textScaleFor(700, 400, 13);
     expect(scale).toBeGreaterThan(1);

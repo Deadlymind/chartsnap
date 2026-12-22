@@ -138,6 +138,7 @@
 
 .picture {
   --paper: var(--ground);
+  --grid: var(--rule);
   height: clamp(320px, 100svh - 424px, 620px);
 }
 

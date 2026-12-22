@@ -9,13 +9,19 @@ body:has(.workspace) .top {
 
 .workspace {
   display: grid;
+  /* The row of the table has its height from the start, so that the chart above it does not move when the table arrives. */
   grid-template:
     "bar bar bar" auto
     "kinds stage inspector" minmax(0, 1fr)
-    "kinds data inspector" auto / 250px minmax(0, 1fr) 340px;
+    "kinds data inspector" var(--sheet) / 250px minmax(0, 1fr) 340px;
   --table: clamp(230px, 30dvh, 380px);
+  --sheet: max(130px, min(var(--table), 100dvh - 420px));
   height: calc(100dvh - 52px);
   min-height: 600px;
+}
+
+.workspace[data-table="closed"] {
+  --sheet: auto;
 }
 
 /* ------------------------------------------------------------------ the bar */
@@ -634,11 +640,6 @@ body:has(.workspace) .top {
   grid-template-rows: auto auto minmax(0, 1fr);
   min-width: 0;
   background: var(--paper);
-}
-
-.data[data-open] {
-  height: min(var(--table), 100dvh - 420px);
-  min-height: 130px;
 }
 
 .data:not([data-open]) .grid {
@@ -1401,7 +1402,7 @@ body:has(.workspace) .top {
       "bar bar" auto
       "kinds kinds" auto
       "stage inspector" minmax(0, 1fr)
-      "data inspector" auto / minmax(0, 1fr) 306px;
+      "data inspector" var(--sheet) / minmax(0, 1fr) 306px;
   }
 
   .kinds-rail {
@@ -1564,10 +1565,8 @@ body:has(.workspace) .top {
     font-size: 1rem;
   }
 
-  .data,
-  .data[data-open] {
+  .data {
     display: block;
-    height: auto;
   }
 
   .data .grid,

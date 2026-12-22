@@ -105,6 +105,31 @@ test.describe("the front page", () => {
     await expect(april).toHaveValue("81");
   });
 
+  test("prints its numbers beside the average lines in every kind of chart", async ({ page }) => {
+    for (const size of ["desktop", "phone"] as const) {
+      await page.setViewportSize(sizes[size]);
+      await page.goto("/");
+      await settle(page);
+      for (const kind of ["Bar", "Line", "Area"]) {
+        await page.locator(".kinds").getByRole("radio", { name: kind, exact: true }).check();
+        await page.waitForTimeout(500);
+        const struck = await page.locator(".picture .chart").evaluate((drawing) => {
+          const rules = [...drawing.querySelectorAll('[data-part="words"] > line')].map((one) => one.getBoundingClientRect());
+          const numbers = [...drawing.querySelectorAll('[data-part="words"] text')].filter((one) => /^\d+$/.test(one.textContent ?? ""));
+          if (numbers.length < 8 || rules.length < 2) return ["nothing to look at"];
+          const through = (one: Element) => {
+            const box = one.getBoundingClientRect();
+            const air = box.height * 0.25;
+            return rules.some((rule) => rule.left < box.right && rule.right > box.left && rule.top < box.bottom - air && rule.bottom > box.top + air);
+          };
+          return numbers.filter(through).map((one) => one.textContent);
+        });
+        expect(struck, `${kind}, ${size}`).toEqual([]);
+        await shoot(page, `chartsnap-home-${kind.toLowerCase()}-${size}`);
+      }
+    }
+  });
+
   test("reads a number written any way, restyles every sheet and leads on from the small ads", async ({ page }) => {
     await page.goto("/");
     await settle(page);

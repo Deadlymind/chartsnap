@@ -2,6 +2,7 @@ import { t } from "@/i18n";
 import { parseNumber } from "../parse";
 import { formatList } from "../presentation";
 import { el, truncate, wrapText, type SvgNode } from "../svg";
+import type { ChartSpec } from "../types";
 import { label, type Ctx } from "./context";
 import { clearest, flag } from "./placing";
 import { clamp, r2, type Pt, type Rect } from "./shapes";
@@ -31,6 +32,9 @@ export interface AnnotationLayers {
 /** Reads a typed value the way the data is read, so "1,000" is a thousand in dot-decimal data and "1,5" is 1.5 in comma-decimal data. */
 const toNumber = (s: string, style: "dot" | "comma") => parseNumber(s, style)?.value ?? null;
 
+/** True when lines run across the bars at a value. They pass close to the ends of the bars, so the numbers move to the feet. */
+export const hasLevels = (spec: ChartSpec) => spec.annotations.some((a) => a.kind === "mean" || (a.kind === "line" && a.axis === "value"));
+
 /** Draws reference lines, averages, highlighted ranges, highlighted points and text notes. */
 export function annotate(c: Ctx, m: AnnotationMap): AnnotationLayers {
   const layers: AnnotationLayers = { ranges: [], lines: [], over: [] };
@@ -49,9 +53,9 @@ export function annotate(c: Ctx, m: AnnotationMap): AnnotationLayers {
     const steps = 12;
     const spots = Array.from({ length: steps + 1 }, (_, i) => x0 + (room * (fromEnd ? steps - i : i)) / steps);
     const above = y - boxH - fs * 0.12;
-    // On the line, or a little higher where bars reach over it. Below it only when nothing else is free.
+    // On the line, or higher where bars or numbers reach over it. Below it only when nothing else is free.
     const boxes = [
-      ...[0, 0.4, 0.8, 1.2, 1.6].map((lift) => above - fs * lift).filter((top) => top > plot.y - fs * 1.4).flatMap((top) => spots.map((x) => ({ x, y: top, w, h: boxH }))),
+      ...[0, 0.4, 0.8, 1.2, 1.6, 2, 2.4].map((lift) => above - fs * lift).filter((top) => top > plot.y - fs * 1.4).flatMap((top) => spots.map((x) => ({ x, y: top, w, h: boxH }))),
       ...spots.map((x) => ({ x, y: y + fs * 0.15, w, h: boxH })),
     ];
     layers.over.push(...flag(c, text, clearest(c, boxes, 0.002), bold));
