@@ -1,36 +1,35 @@
-import { LanguageMenu } from "./language";
 import Link from "next/link";
-import { Button } from "@/components/ui/button";
-import { LogoMark } from "@/components/site/logo";
+import { FitChart } from "@/components/chart/FitChart";
+import { Footer } from "@/components/shell/Footer";
+import { Header } from "@/components/shell/Header";
+import { missing } from "@/lib/chart/lessons";
+import "@/components/text/text.css";
 
 export const metadata = {
   title: { absolute: "Page not found · ChartSnap" },
   robots: { index: false },
 };
+
 export default function NotFound() {
   return (
-    <main className="flex flex-1 flex-col items-center justify-center gap-5 px-4 py-24 text-center">
-      <LogoMark className="size-10" />
-      <div>
-        <p className="text-sm font-medium text-brand">404</p>
-        <h1 className="mt-1 text-3xl font-semibold tracking-tight">
-          This page could not be found
-        </h1>
-        <p className="mt-2 text-muted-foreground">
-          The link may be broken, or the page may have moved.
-        </p>
-      </div>
-      <div className="flex gap-3">
-        <Button asChild variant="outline">
-          <Link href="/">Home</Link>
-        </Button>
-        <Button asChild>
-          <Link href="/editor/">Open the chart maker</Link>
-        </Button>
-      </div>
-      <div className="ld-missing">
-        <LanguageMenu />
-      </div>
-    </main>
+    <>
+      <Header />
+      <main id="main" className="lost">
+        <h1>This page could not be found</h1>
+        <div className="plate">
+          <FitChart doc={missing} start={{ width: 560, height: 260 }} px={15} />
+        </div>
+        <p>The link may be broken, or the page may have moved.</p>
+        <div className="row">
+          <Link href="/editor/" className="btn" data-tone="main">
+            Make a chart
+          </Link>
+          <Link href="/" className="btn">
+            Go to the front page
+          </Link>
+        </div>
+      </main>
+      <Footer />
+    </>
   );
 }

@@ -1,58 +1,48 @@
-import { LanguageRuntime } from "./language";
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono, Space_Grotesk } from "next/font/google";
-import { ThemeProvider } from "@/components/site/theme-provider";
-import { Toaster } from "@/components/ui/sonner";
-import { TooltipProvider } from "@/components/ui/tooltip";
+import { Libre_Franklin } from "next/font/google";
+import { Providers } from "@/components/shell/Providers";
+import { Arrive } from "@/kit/Arrive";
 import { siteConfig } from "@/lib/site";
-import "./globals.css";
+import { LanguageRuntime } from "./language";
+import "@/styles/tokens.css";
+import "@/styles/base.css";
+import "@/styles/controls.css";
+import "@/styles/shell.css";
 
-const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
-const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
-const display = Space_Grotesk({ variable: "--font-display", subsets: ["latin"] });
+const franklin = Libre_Franklin({ variable: "--font-franklin", subsets: ["latin", "latin-ext", "cyrillic", "cyrillic-ext", "vietnamese"], display: "swap" });
+
+const title = `${siteConfig.name} — ${siteConfig.tagline}`;
+const card = { url: "/social/en.png", width: 1200, height: 630, alt: title };
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteConfig.url),
-  title: {
-    default: `${siteConfig.name} — ${siteConfig.tagline}`,
-    template: `%s · ${siteConfig.name}`,
-  },
+  title: { default: title, template: `%s · ${siteConfig.name}` },
   description: siteConfig.description,
   keywords: siteConfig.keywords,
   applicationName: siteConfig.name,
   alternates: { canonical: "/" },
-  openGraph: {
-    type: "website",
-    siteName: siteConfig.name,
-    title: `${siteConfig.name} — ${siteConfig.tagline}`,
-    description: siteConfig.description,
-    url: "/",
-    images: [{ url: "/og.png", width: 1200, height: 630, alt: "ChartSnap — free online chart maker that runs in your browser" }],
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: `${siteConfig.name} — ${siteConfig.tagline}`,
-    description: siteConfig.description,
-    images: ["/og.png"],
-  },
+  icons: { icon: [{ url: "/icon.svg", type: "image/svg+xml", sizes: "any" }], apple: "/icons/apple.png" },
+  openGraph: { type: "website", siteName: siteConfig.name, title, description: siteConfig.description, url: "/", images: [card] },
+  twitter: { card: "summary_large_image", title, description: siteConfig.description, images: [card.url] },
   robots: { index: true, follow: true },
 };
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
-    { media: "(prefers-color-scheme: dark)", color: "#0a0a0a" },
+    { media: "(prefers-color-scheme: light)", color: "#e7eef4" },
+    { media: "(prefers-color-scheme: dark)", color: "#0e1a26" },
   ],
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" suppressHydrationWarning className={`${geistSans.variable} ${geistMono.variable} ${display.variable} h-full antialiased`}>
-      <body className="flex min-h-full flex-col">
-        <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
-          <TooltipProvider delayDuration={300}>{children}</TooltipProvider>
-          <Toaster position="bottom-right" richColors closeButton />
-        </ThemeProvider>
+    <html lang="en" suppressHydrationWarning className={franklin.variable}>
+      <body>
+        <Arrive />
+        <a href="#main" className="skip">
+          Skip to content
+        </a>
+        <Providers>{children}</Providers>
         <LanguageRuntime />
       </body>
     </html>

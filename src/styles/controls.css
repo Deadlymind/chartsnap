@@ -1,0 +1,433 @@
+/* Controls are square and flat, like type set in a frame. Everything that can be pressed is blue or framed. */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 9px 18px;
+  border: 1.5px solid var(--edge);
+  border-radius: 2px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.2;
+  text-decoration: none;
+  transition: background-color 0.12s, border-color 0.12s, color 0.12s;
+}
+
+.btn:hover {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+.btn:active {
+  background: var(--well);
+}
+
+.btn[data-tone="main"] {
+  border-color: var(--blue);
+  background: var(--blue);
+  color: var(--on-blue);
+}
+
+.btn[data-tone="main"]:hover {
+  border-color: var(--blue-deep);
+  background: var(--blue-deep);
+}
+
+.btn[data-size="large"] {
+  min-height: 52px;
+  padding: 12px 24px;
+  font-size: 1.125rem;
+}
+
+.btn[data-size="small"] {
+  min-height: 36px;
+  padding: 6px 12px;
+  font-size: 0.9375rem;
+}
+
+.btn:disabled,
+.btn[aria-disabled="true"] {
+  border-color: var(--rule);
+  background: transparent;
+  color: var(--ink-2);
+}
+
+/* A quiet button with only an icon. */
+.icon {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: inherit;
+  transition: background-color 0.12s;
+}
+
+.icon:hover:not(:disabled) {
+  background: color-mix(in srgb, currentColor 11%, transparent);
+}
+
+.icon:disabled {
+  opacity: 0.42;
+}
+
+/* A button that reads like a link. */
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--blue);
+  font-weight: 600;
+  text-align: start;
+  text-decoration: underline;
+  text-decoration-thickness: 0.07em;
+  text-underline-offset: 0.18em;
+}
+
+.link:hover {
+  color: var(--blue-deep);
+  text-decoration-thickness: 0.13em;
+}
+
+.link:disabled {
+  color: var(--ink-2);
+  text-decoration: none;
+}
+
+.input,
+.select,
+.area {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  padding: 7px 10px;
+  border: 1px solid var(--edge);
+  border-radius: 2px;
+  background: var(--paper);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
+
+.input::placeholder,
+.area::placeholder {
+  color: var(--ink-2);
+  opacity: 1;
+}
+
+.input:focus-visible,
+.select:focus-visible,
+.area:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 0;
+  border-color: var(--blue);
+}
+
+.input[aria-invalid="true"] {
+  border-color: var(--bad);
+  background: var(--bad-wash);
+}
+
+.input:disabled,
+.select:disabled {
+  border-color: var(--rule);
+  background: transparent;
+  color: var(--ink-2);
+}
+
+.select {
+  padding-inline-end: 30px;
+  appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(-45deg, transparent 50%, currentColor 50%);
+  background-position:
+    calc(100% - 16px) 50%,
+    calc(100% - 11px) 50%;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
+
+[dir="rtl"] .select {
+  background-position:
+    11px 50%,
+    16px 50%;
+}
+
+.area {
+  resize: vertical;
+}
+
+/* A slider in the ink of the page: a thin rule with a square grip. */
+.range {
+  width: 100%;
+  height: 28px;
+  margin: 0;
+  background: transparent;
+  appearance: none;
+  cursor: pointer;
+}
+
+.range::-webkit-slider-runnable-track {
+  height: 4px;
+  background: linear-gradient(to right, var(--blue) var(--at, 50%), var(--edge) var(--at, 50%));
+}
+
+.range::-moz-range-track {
+  height: 4px;
+  background: var(--edge);
+}
+
+.range::-moz-range-progress {
+  height: 4px;
+  background: var(--blue);
+}
+
+.range::-webkit-slider-thumb {
+  width: 14px;
+  height: 24px;
+  margin-top: -10px;
+  border: 2px solid var(--paper);
+  border-radius: 0;
+  background: var(--blue);
+  outline: 1px solid var(--blue);
+  appearance: none;
+}
+
+.range::-moz-range-thumb {
+  width: 11px;
+  height: 21px;
+  border: 2px solid var(--paper);
+  border-radius: 0;
+  background: var(--blue);
+  outline: 1px solid var(--blue);
+}
+
+.range:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+/* A switch is a tick box: the desk marks things with a cross. */
+.check {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  border: 1.5px solid var(--edge);
+  border-radius: 2px;
+  background: var(--paper) center / 14px no-repeat;
+  appearance: none;
+  cursor: pointer;
+}
+
+.check:checked {
+  border-color: var(--blue);
+  background-color: var(--blue);
+  background-image: linear-gradient(45deg, transparent 43%, var(--on-blue) 43% 57%, transparent 57%), linear-gradient(-45deg, transparent 43%, var(--on-blue) 43% 57%, transparent 57%);
+  background-size: 12px 12px;
+}
+
+.check:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* One of a few: joined boxes, the chosen one filled. */
+.choice {
+  display: flex;
+  flex-wrap: wrap;
+  border: 1px solid var(--edge);
+  border-radius: 2px;
+  background: var(--paper);
+}
+
+.choice label {
+  position: relative;
+  flex: 1 1 auto;
+  display: grid;
+  place-items: center;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-inline-start: 1px solid var(--rule);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  cursor: pointer;
+}
+
+.choice label:first-of-type {
+  border-inline-start: 0;
+}
+
+.choice input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.choice label:hover {
+  background: var(--well);
+}
+
+.choice label:has(:checked) {
+  background: var(--blue);
+  color: var(--on-blue);
+}
+
+.choice label:has(:focus-visible) {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+  z-index: 1;
+}
+
+.choice label:has(:disabled) {
+  background: transparent;
+  color: var(--ink-2);
+  cursor: not-allowed;
+}
+
+/* Menus and sheets */
+.menu {
+  position: fixed;
+  inset: auto;
+  min-width: 240px;
+  max-width: min(360px, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
+  padding: 6px;
+  border: 1.5px solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+  overflow: auto;
+  box-shadow: var(--lift);
+}
+
+.menu :is(button, a) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: start;
+  text-decoration: none;
+}
+
+.menu :is(button, a):is(:hover, :focus-visible):not(:disabled) {
+  background: var(--wash);
+}
+
+.menu :is(button, a):focus-visible {
+  outline-offset: -3px;
+}
+
+.menu button:disabled {
+  color: var(--ink-2);
+}
+
+.menu small {
+  display: block;
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+
+.menu hr {
+  margin: 6px 0;
+  border: 0;
+  border-top: 1px solid var(--rule);
+}
+
+.sheet {
+  width: min(720px, calc(100vw - 24px));
+  max-width: none;
+  max-height: min(86dvh, 900px);
+  margin: auto;
+  padding: 0;
+  border: 0;
+  border-top: 7px solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+  overflow: auto;
+}
+
+.sheet::backdrop {
+  background: rgb(9 17 25 / 0.62);
+}
+
+.sheet > header {
+  position: sticky;
+  z-index: 1;
+  inset-block-start: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 20px 12px;
+  background: var(--paper);
+}
+
+.sheet > header h2 {
+  font-size: 1.5rem;
+}
+
+.sheet > .body {
+  padding: 0 20px 20px;
+}
+
+.slider {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 12px;
+}
+
+.slider > label {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.slider .range,
+.slider .hint {
+  grid-column: 1 / -1;
+}
+
+.slider-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ink-2);
+  font-size: 0.875rem;
+}
+
+.slider-field .input {
+  width: 62px;
+  min-height: 34px;
+  padding-inline: 8px;
+  color: var(--ink);
+  font-weight: 700;
+  text-align: end;
+}
+
+.hint {
+  color: var(--ink-2);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}

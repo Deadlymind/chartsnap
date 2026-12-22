@@ -1,0 +1,384 @@
+/* The page is one big chart: the headline as wide as the window, the table on the left, bars to the right edge. */
+.hero {
+  padding-block-end: clamp(28px, 5vw, 64px);
+}
+
+.banner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(230px, 22vw, 310px);
+  gap: 0 clamp(24px, 4vw, 56px);
+  margin-inline: var(--margin);
+  padding-block: 14px 20px;
+  border-top: 7px solid var(--ink);
+}
+
+.headline {
+  --cap: 6.5vw;
+  min-height: 2lh;
+  font-size: clamp(1.9rem, min(var(--cap), 227vw / var(--n)), 6.6rem);
+  font-weight: 900;
+  line-height: 0.98;
+  letter-spacing: -0.034em;
+  text-wrap: balance;
+}
+
+/* A new headline lands like type on a page. */
+.headline span {
+  display: block;
+  animation: set-type 0.16s ease-out;
+}
+
+@keyframes set-type {
+  from {
+    opacity: 0.2;
+  }
+}
+
+.lead {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  justify-content: space-between;
+  gap: 14px;
+  padding-block-start: 6px;
+}
+
+.lead h1 {
+  font-size: clamp(1.125rem, 1.5vw, 1.375rem);
+  font-weight: 600;
+  line-height: 1.28;
+  letter-spacing: -0.008em;
+}
+
+.desk {
+  display: grid;
+  grid-template:
+    "copy picture" auto
+    "also picture" 1fr
+    "also turns" auto / 236px minmax(0, 1fr);
+  gap: 18px clamp(20px, 2.8vw, 40px);
+  padding-inline-start: var(--margin);
+}
+
+.copy {
+  grid-area: copy;
+}
+
+.ledger {
+  width: 100%;
+  background: var(--paper);
+  font-size: 1rem;
+  line-height: 1.2;
+}
+
+.ledger :is(th, td) {
+  height: 37px;
+  padding: 0;
+  border-top: 1px solid var(--rule);
+  text-align: start;
+}
+
+.ledger thead th {
+  height: 34px;
+  border-top: 3px solid var(--ink);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.ledger th {
+  padding-inline: 12px;
+  font-weight: 500;
+}
+
+.ledger thead th:last-child {
+  text-align: end;
+}
+
+.ledger td {
+  width: 104px;
+  border-inline-start: 1px solid var(--rule);
+}
+
+.ledger input {
+  width: 100%;
+  height: 100%;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  text-align: end;
+  cursor: text;
+}
+
+.ledger input:hover {
+  background: var(--wash);
+}
+
+.ledger input:focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: -1px;
+}
+
+.ledger input[aria-invalid] {
+  background: var(--bad-wash);
+  color: var(--bad);
+}
+
+.copy .hint {
+  margin-block-start: 10px;
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+}
+
+.picture {
+  --paper: var(--ground);
+  grid-area: picture;
+  height: clamp(320px, calc(100svh - 400px), 620px);
+}
+
+.picture .chart {
+  height: 100%;
+}
+
+.grip rect {
+  pointer-events: all;
+  cursor: ns-resize;
+  touch-action: none;
+}
+
+.grip[data-way="x"] rect {
+  cursor: ew-resize;
+}
+
+.grip :is(line, circle) {
+  transition: transform 0.12s;
+}
+
+.grip:hover line {
+  transform: translateY(-2px);
+}
+
+.grip[data-way="x"]:hover line {
+  transform: translateX(2px);
+}
+
+.chart[data-moving] .grip {
+  visibility: hidden;
+}
+
+.turns {
+  grid-area: turns;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 28px;
+  padding-inline-end: var(--margin);
+}
+
+.turns .btn {
+  margin-inline-start: auto;
+}
+
+.turns .fit {
+  flex: 1 1 200px;
+  max-width: 34ch;
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+  line-height: 1.35;
+}
+
+.kinds {
+  --paper: var(--ground);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.kinds label {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  min-width: 88px;
+  padding: 8px 6px 7px;
+  border: 1.5px solid transparent;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.15;
+  cursor: pointer;
+}
+
+.kinds input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.kinds .thumb {
+  height: 44px;
+  direction: ltr;
+}
+
+.kinds label:hover {
+  border-color: var(--edge);
+}
+
+.kinds label:has(:checked) {
+  --paper: #ffffff;
+  border-color: var(--blue);
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.dark .kinds label:has(:checked) {
+  --paper: #152536;
+}
+
+.kinds label:has(:focus-visible) {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+}
+
+.also {
+  grid-area: also;
+}
+
+.also h2 {
+  padding-block: 8px;
+  border-top: 3px solid var(--ink);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: 0;
+}
+
+.also li {
+  border-top: 1px solid var(--rule);
+}
+
+.also .link {
+  width: 100%;
+  padding-block: 8px;
+  font-size: 0.9375rem;
+  line-height: 1.3;
+  text-decoration: none;
+}
+
+.also .link:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 900px) {
+  .banner {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    padding-block-end: 16px;
+  }
+
+  .headline {
+    --cap: 11vw;
+    font-size: clamp(1.9rem, min(var(--cap), 320vw / var(--n)), 6.6rem);
+  }
+
+  .lead {
+    flex-flow: row wrap;
+    align-items: center;
+  }
+
+  .lead h1 {
+    flex: 1 1 260px;
+    font-size: 1.0625rem;
+  }
+}
+
+@media (max-width: 720px) {
+  .banner {
+    border-top-width: 6px;
+    padding-block-start: 12px;
+  }
+
+  .desk {
+    grid-template: "picture" "copy" "turns" "also" / minmax(0, 1fr);
+    gap: 10px;
+    padding-inline: var(--margin);
+  }
+
+  .picture {
+    height: 300px;
+  }
+
+  /* On a phone the table lies under the chart, one cell below each bar. */
+  .ledger,
+  .ledger tbody {
+    display: block;
+  }
+
+  .ledger thead {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+
+  .ledger tbody {
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    border-top: 3px solid var(--ink);
+  }
+
+  .ledger tr {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    border-inline-start: 1px solid var(--rule);
+  }
+
+  .ledger tr:first-child {
+    border-inline-start: 0;
+  }
+
+  .ledger tbody :is(th, td) {
+    display: block;
+    width: auto;
+    height: auto;
+    border: 0;
+  }
+
+  .ledger tbody th {
+    padding: 6px 0 0;
+    overflow: hidden;
+    color: var(--ink-2);
+    font-size: 0.75rem;
+    text-align: center;
+  }
+
+  .ledger input {
+    height: 40px;
+    padding: 0;
+    text-align: center;
+  }
+
+  .turns {
+    padding-inline-end: 0;
+  }
+
+  .turns .btn {
+    flex: 1 1 100%;
+    margin: 0;
+  }
+
+  .kinds {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .kinds label {
+    min-width: 0;
+  }
+}

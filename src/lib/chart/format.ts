@@ -40,30 +40,42 @@ function localizedCompact(value: number, lang: string): [number, string] {
   return [Number(amount), suffix];
 }
 
+/** Splits a large number into a short amount and its unit: 1,200 is 1.2 and "k". */
+function shorten(n: number): [number, string] {
+  if (n < 1e3) return [n, ""];
+  if (locale() !== "en") return localizedCompact(n, locale());
+  if (n >= 1e12) return [n / 1e12, "T"];
+  if (n >= 1e9) return [n / 1e9, "B"];
+  if (n >= 1e6) return [n / 1e6, "M"];
+  return [n / 1e3, "k"];
+}
+
 /** Formats a number for a chart: grouping, decimal mark, prefix/suffix and optional 1.2k shortening. */
 export function formatValue(v: number, nf: NumberFormat, opts: FormatOptions): string {
   if (!Number.isFinite(v)) return "";
   const [T, D] = SEPARATORS[nf.separators] ?? SEPARATORS["1,234.5"];
-  let n = Math.abs(v);
-  let unit = "";
-  if (opts.compact) {
-    if (n >= 1e3 && locale() !== "en") [n, unit] = localizedCompact(n, locale());
-    else if (n >= 1e12) [n, unit] = [n / 1e12, "T"];
-    else if (n >= 1e9) [n, unit] = [n / 1e9, "B"];
-    else if (n >= 1e6) [n, unit] = [n / 1e6, "M"];
-    else if (n >= 1e3) [n, unit] = [n / 1e3, "k"];
+  const size = Math.abs(v);
+  const [short, unit] = opts.compact ? shorten(size) : [size, ""];
+  const print = (n: number, of: string): string => {
+    if (nf.decimals !== "auto") return n.toFixed(nf.decimals);
+    if (!of) return n.toFixed(Math.max(0, Math.min(8, opts.decimals)));
+    const need = opts.step ? stepDecimals((opts.step * n) / size) : 0;
+    return trimZeros(n.toFixed(Math.min(8, Math.max(n >= 100 ? 0 : n >= 10 ? 1 : 2, need))));
+  };
+  let fixed = print(short, unit);
+  let suffix = unit;
+  // Rounding can reach the next unit: 999,950 reads 1M, not 1,000k.
+  if (unit && Number(fixed) >= 1000) {
+    const [n, next] = shorten((size / short) * Number(fixed));
+    if (next !== unit) {
+      fixed = print(n, next);
+      suffix = next;
+    }
   }
-  let fixed: string;
-  if (nf.decimals !== "auto") fixed = n.toFixed(nf.decimals);
-  else if (unit) {
-    const need = opts.step ? stepDecimals((opts.step * n) / Math.abs(v)) : 0;
-    fixed = trimZeros(n.toFixed(Math.min(8, Math.max(n >= 100 ? 0 : n >= 10 ? 1 : 2, need))));
-  }
-  else fixed = n.toFixed(Math.max(0, Math.min(8, opts.decimals)));
   const [whole, frac] = fixed.split(".");
   const grouped = T ? whole.replace(/\B(?=(\d{3})+(?!\d))/g, T) : whole;
   const sign = v < 0 && Number(fixed) !== 0 ? "\u2212" : "";
-  return `${sign}${opts.prefix ?? ""}${grouped}${frac ? D + frac : ""}${unit}${opts.suffix ?? ""}`;
+  return `${sign}${opts.prefix ?? ""}${grouped}${frac ? D + frac : ""}${suffix}${opts.suffix ?? ""}`;
 }
 
 export function niceStep(raw: number): number {
@@ -91,12 +103,33 @@ export function niceScale(min: number, max: number, target: number): Scale {
     else if (min > 0) min = 0;
     else max = 0;
   }
-  const step = niceStep((max - min) / Math.max(1, target));
+  // Close to the limits of a double (1e15 and 1e15 + 1) the step has to stay large enough to be told apart.
+  const step = niceStep(Math.max((max - min) / Math.max(1, target), Math.max(Math.abs(min), Math.abs(max)) * 1e-9));
   const lo = clean(Math.floor(min / step + 1e-9) * step);
   const hi = clean(Math.ceil(max / step - 1e-9) * step);
   const ticks: number[] = [];
   for (let i = 0; lo + i * step <= hi + step * 1e-6; i++) ticks.push(clean(lo + i * step));
   return { min: lo, max: hi, step, ticks };
+}
+
+/** Pins one or both ends of a scale and keeps round ticks between them. */
+export function pinScale(scale: Scale, min: number | null, max: number | null, target: number): Scale {
+  const lo = min ?? scale.min;
+  const hi = max ?? scale.max;
+  if (!(hi > lo) || (lo === scale.min && hi === scale.max)) return scale;
+  const step = niceStep((hi - lo) / Math.max(1, target));
+  const ticks: number[] = [];
+  for (let i = Math.ceil(lo / step - 1e-9); i * step <= hi + step * 1e-9; i++) ticks.push(clean(i * step));
+  return { min: lo, max: hi, step, ticks };
+}
+
+/** Cuts an empty top or bottom off a scale. In a small panel the room is worth more than a last round number. */
+export function snugScale(scale: Scale, lo: number, hi: number): Scale {
+  const air = (scale.max - scale.min) * 0.04;
+  const max = scale.ticks.length > 2 && scale.max - hi > scale.step * 0.4 ? Math.max(hi + air, scale.ticks[scale.ticks.length - 2]) : scale.max;
+  const min = scale.ticks.length > 2 && lo - scale.min > scale.step * 0.4 ? Math.min(lo - air, scale.ticks[1]) : scale.min;
+  if (max === scale.max && min === scale.min) return scale;
+  return { ...scale, min, max, ticks: scale.ticks.filter((v) => v >= min && v <= max) };
 }
 
 /** A round scale with exactly `intervals` steps, so a second axis lines up with the first one's gridlines. */

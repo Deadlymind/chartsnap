@@ -1,17 +1,13 @@
-import type { MetadataRoute } from "next";
+import { appManifest } from "@/kit/manifest";
 import { siteConfig } from "@/lib/site";
 
 export const dynamic = "force-static";
 
-export default function manifest(): MetadataRoute.Manifest {
-  return {
-    name: `${siteConfig.name} — ${siteConfig.tagline}`,
-    short_name: siteConfig.name,
+export default function manifest() {
+  return appManifest("chartsnap", {
     description: siteConfig.description,
-    start_url: "/editor/",
-    display: "standalone",
-    background_color: "#ffffff",
-    theme_color: "#0d8a8a",
-    icons: [{ src: "/icon.svg", sizes: "any", type: "image/svg+xml" }],
-  };
+    themeColor: "#e7eef4",
+    backgroundColor: "#e7eef4",
+    shortcuts: [{ name: "Make a chart", url: "/editor/" }],
+  });
 }

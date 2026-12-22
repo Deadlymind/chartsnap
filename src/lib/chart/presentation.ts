@@ -1,6 +1,6 @@
 import { locale, plural, t } from "@/i18n";
 import { buildDataset } from "./parse";
-import { CHART_TYPES, uid, type Annotation, type ChartDoc, type ChartSpec, type DataState, type Dataset } from "./types";
+import { CHART_TYPES, NUMERIC_X, uid, type Annotation, type ChartDoc, type ChartSpec, type DataState, type Dataset } from "./types";
 
 export const rowCount = (count: number) => plural(count, "{count} row", "{count} rows");
 export const columnCount = (count: number) => plural(count, "{count} column", "{count} columns");
@@ -10,7 +10,7 @@ export const columnCount = (count: number) => plural(count, "{count} column", "{
 export function chartTypeName(type: ChartSpec["type"]): string {
   const label = CHART_TYPES.find((item) => item.id === type)?.label;
   if (!label) return t("Chart");
-  return t(type === "histogram" || type === "heatmap" ? label : `${label} chart`);
+  return t(["histogram", "heatmap", "multiples"].includes(type) ? label : `${label} chart`);
 }
 
 export function formatList(items: string[]): string {
@@ -71,11 +71,12 @@ export function annotationLabel(a: Annotation): string {
 }
 
 export function presentSpec(spec: ChartSpec, ds: Dataset, lang = locale()): ChartSpec {
-  const numeric = ["scatter", "bubble", "histogram"].includes(spec.type);
+  const numeric = NUMERIC_X.includes(spec.type) && !(spec.x !== null && ds.columns[spec.x]?.type === "text" && spec.type !== "histogram");
   const col = ds.columns[(numeric ? spec.label : spec.x) ?? -1];
   const category = (s: string) => col?.raw[col.keys?.indexOf(s) ?? -1] ?? s;
   return {
     ...spec,
+    focus: spec.focus && { ...spec.focus, keys: spec.focus.keys.map(category) },
     title: spec.seeded?.title ? sampleText(spec.title, lang) : spec.title,
     subtitle: spec.seeded?.subtitle ? sampleText(spec.subtitle, lang) : spec.subtitle,
     source: spec.seeded?.source ? sampleText(spec.source, lang) : spec.source,
@@ -83,6 +84,7 @@ export function presentSpec(spec: ChartSpec, ds: Dataset, lang = locale()): Char
       const label = annotationLabel(a);
       if (a.kind === "note") return { ...a, text: label };
       if (a.kind === "point") return { ...a, label, category: category(a.category) };
+      if (a.kind === "mean") return { ...a, label, from: category(a.from), to: category(a.to) };
       if (a.kind === "line") return { ...a, label, value: a.axis === "x" && !numeric ? category(a.value) : a.value };
       if (a.axis === "x" && !numeric) return { ...a, label, from: category(a.from), to: category(a.to) };
       return { ...a, label };

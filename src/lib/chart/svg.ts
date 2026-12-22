@@ -78,13 +78,13 @@ const characters = (s: string) => typeof Intl.Segmenter === "function"
   ? Array.from(new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(s), (part) => part.segment)
   : Array.from(s);
 
-/** Greedy word wrap. Break unspaced text when it cannot fit on a line. */
+/** Greedy word wrap. A word wider than the line, such as a web address, breaks where it has to. */
 export function wrapText(text: string, maxWidth: number, size: number, weight: number, measure: Measure, maxLines = 3): string[] {
   const lines: string[] = [];
   for (const para of text.split(/\n/)) {
     let line = "";
     for (const word of para.trim().split(/\s+/).filter(Boolean)) {
-      if (measure(word, size, weight) > maxWidth && /[^\x00-\x7f]/.test(word)) {
+      if (measure(word, size, weight) > maxWidth) {
         if (line) lines.push(line);
         line = "";
         for (const ch of characters(word)) {
@@ -110,6 +110,21 @@ export function wrapText(text: string, maxWidth: number, size: number, weight: n
     return kept;
   }
   return lines;
+}
+
+/** Wraps a headline into as few lines as fit, then evens the lines out so that no single word is left over. */
+export function balanceText(text: string, maxWidth: number, size: number, weight: number, measure: Measure, maxLines = 3): string[] {
+  const lines = wrapText(text, maxWidth, size, weight, measure, maxLines);
+  if (lines.length < 2 || text.includes("\n") || lines[lines.length - 1].endsWith("…")) return lines;
+  let low = maxWidth * 0.4;
+  let high = maxWidth;
+  for (let i = 0; i < 9; i++) {
+    const middle = (low + high) / 2;
+    if (wrapText(text, middle, size, weight, measure, maxLines + 1).length <= lines.length) high = middle;
+    else low = middle;
+  }
+  const even = wrapText(text, high, size, weight, measure, maxLines);
+  return even.length === lines.length ? even : lines;
 }
 
 /** Shortens text with an ellipsis so it fits. */

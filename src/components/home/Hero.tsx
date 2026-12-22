@@ -1,0 +1,182 @@
+"use client";
+import Link from "next/link";
+import { useEffect, useMemo, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { t } from "@/i18n";
+import { draw, readDoc, textScaleFor } from "@/lib/chart/draw";
+import { rankFits } from "@/lib/chart/fits";
+import { chartTypeName } from "@/lib/chart/presentation";
+import { handOver } from "@/lib/chart/storage";
+import { switchType } from "@/lib/chart/switch";
+import { thumbnail } from "@/lib/chart/thumb";
+import type { Dataset } from "@/lib/chart/types";
+import { useLocale } from "@/use-locale";
+import { ChartView } from "../chart/ChartView";
+import { useMeasure } from "../chart/measure";
+import { useSize } from "../chart/useSize";
+import { KINDS, useDesk } from "./Desk";
+import { Grips } from "./Grips";
+import "./hero.css";
+
+/** The axis ends a little above the tallest bar, so that there is room to pull it higher. */
+function headroom(ds: Dataset): number {
+  const high = Math.max(10, ...ds.columns[1].num.map((v) => v ?? 0));
+  const step = 5 * 10 ** (Math.floor(Math.log10(high)) - 1);
+  return Math.ceil((high * 1.15) / step) * step;
+}
+
+export function Hero() {
+  const { doc, changed, setValue, setType, tell, reset } = useDesk();
+  const lang = useLocale();
+  const measure = useMeasure();
+  const [frame, size] = useSize<HTMLDivElement>({ width: 1088, height: 470 });
+  const [held, setHeld] = useState<number | null>(null);
+  const [said, setSaid] = useState("");
+
+  const reading = useMemo(() => readDoc(doc, lang), [doc, lang]);
+  const { ds, found, spec } = reading;
+  const headline = spec.title || t("Umbrella sales, month by month");
+  const type = spec.type;
+  const top = held ?? headroom(ds);
+  const scene = useMemo(
+    () =>
+      draw(reading, measure, {
+        ...size,
+        theme: "page",
+        title: "",
+        subtitle: "",
+        source: "",
+        legend: "none",
+        margin: 0,
+        textScale: textScaleFor(size.width, size.height, size.width < 600 ? 12.5 : 15),
+        grid: type === "column" || type === "bar" ? "none" : "auto",
+        labels: "on",
+        ...(type === "donut" ? {} : { axisMin: 0, axisMax: top }),
+      }),
+    [reading, measure, size, top, type],
+  );
+  const fits = useMemo(() => rankFits(ds, doc.spec), [ds, doc.spec]);
+  const thumbs = useMemo(() => KINDS.map((kind) => ({ __html: thumbnail(ds, { ...spec, ...switchType(spec, ds, kind) }, 76, 44) })), [ds, spec]);
+
+  // Only the last of a run of headlines is read out.
+  useEffect(() => {
+    if (!changed) return;
+    const timer = setTimeout(() => setSaid(headline), 700);
+    return () => clearTimeout(timer);
+  }, [headline, changed]);
+
+  const nudge = (event: KeyboardEvent<HTMLInputElement>, row: number) => {
+    const step = event.key === "ArrowUp" ? 1 : event.key === "ArrowDown" ? -1 : 0;
+    if (step === 0) return;
+    event.preventDefault();
+    setValue(row, String(Math.max(0, (ds.columns[1].num[row] ?? 0) + step * (event.shiftKey ? 10 : 1))));
+  };
+
+  const others = found.filter((f) => f.title !== headline).slice(0, 3);
+  const [months, sales] = ds.columns;
+  return (
+    <section className="hero" aria-labelledby="lead">
+      <div className="banner">
+        <p className="headline" translate="no" style={{ "--n": Math.max(24, headline.length) } as CSSProperties}>
+          <span key={headline}>{headline}</span>
+        </p>
+        <div className="lead">
+          <h1 id="lead">A chart maker that reads your numbers and writes the headline.</h1>
+          <Link href="/editor/" className="btn" data-tone="main" data-size="large">
+            Make a chart
+          </Link>
+        </div>
+      </div>
+
+      <div className="desk">
+        <div className="copy">
+          <table className="ledger">
+            <thead>
+              <tr>
+                <th scope="col" translate="no">
+                  {months.name}
+                </th>
+                <th scope="col" translate="no">
+                  {sales.name}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {months.raw.map((month, row) => {
+                const text = doc.data.cells[row + 1][1];
+                return (
+                  <tr key={row}>
+                    <th scope="row" translate="no">
+                      {month}
+                    </th>
+                    <td>
+                      <input
+                        inputMode="decimal"
+                        autoComplete="off"
+                        value={text}
+                        aria-label={`${sales.name}, ${month}`}
+                        aria-invalid={sales.num[row] === null && text.trim() !== "" ? true : undefined}
+                        onFocus={(event) => event.currentTarget.select()}
+                        onChange={(event) => setValue(row, event.currentTarget.value)}
+                        onKeyDown={(event) => nudge(event, row)}
+                      />
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          <p className="hint">
+            {changed ? (
+              <button type="button" className="link" onClick={reset}>
+                Put the numbers back
+              </button>
+            ) : (
+              "Change a number, or pull a bar."
+            )}
+          </p>
+        </div>
+
+        <div className="picture" ref={frame}>
+          <ChartView scene={scene} font="franklin" motion={held === null ? 260 : 0}>
+            {type === "donut" ? null : <Grips scene={scene} onStart={() => setHeld(scene.axis?.max ?? top)} onPull={(row, value) => setValue(row, String(value))} onEnd={() => setHeld(null)} />}
+          </ChartView>
+        </div>
+
+        <div className="turns">
+          <fieldset className="kinds">
+            <legend className="sr">Kind of chart</legend>
+            {KINDS.map((kind, i) => (
+              <label key={kind}>
+                <input type="radio" name="kind" value={kind} checked={type === kind} onChange={() => setType(kind)} />
+                <span className="thumb" dangerouslySetInnerHTML={thumbs[i]} />
+                <span translate="no">{chartTypeName(kind)}</span>
+              </label>
+            ))}
+          </fieldset>
+          <p className="fit" translate="no">
+            {fits.find((fit) => fit.type === type)?.reason}
+          </p>
+          <Link href="/editor/" className="btn" onClick={() => handOver(doc)}>
+            Open this in the editor
+          </Link>
+        </div>
+
+        <div className="also">
+          <h2>Other headlines in the same numbers</h2>
+          <ul>
+            {others.map((f) => (
+              <li key={f.id}>
+                <button type="button" className="link" translate="no" onClick={() => tell(f === found[0] ? "auto" : f.id)}>
+                  {f.title}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+      <p className="sr" role="status" translate="no">
+        {said}
+      </p>
+    </section>
+  );
+}

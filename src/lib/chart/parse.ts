@@ -156,7 +156,8 @@ function splitNumber(raw: string): NumberParts | null {
   }
   takeSign();
   m = new RegExp(`\\s*(%|[${CUR}]|[A-Z]{3})$`).exec(s);
-  if (m) {
+  // "10 MAY" and "3 MON" are dates that lost their year, not amounts with a unit.
+  if (m && !/^(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC|MON|TUE|WED|THU|FRI|SAT|SUN)$/.test(m[1])) {
     suffix = m[1] === "%" ? "%" : ` ${m[1]}`;
     s = s.slice(0, s.length - m[0].length);
     takeParens();
@@ -219,7 +220,26 @@ export interface ParsedNumber {
   decimals: number;
 }
 
-export function parseNumber(raw: string, style: "dot" | "comma"): ParsedNumber | null {
+/** Every edit reads the whole table again, and most cells have not changed. */
+function remember<T>(read: (raw: string) => T): (raw: string) => T {
+  const known = new Map<string, T>();
+  return (raw) => {
+    if (known.has(raw)) return known.get(raw) as T;
+    const result = read(raw);
+    if (known.size > 60_000) known.clear();
+    known.set(raw, result);
+    return result;
+  };
+}
+
+const numberIn = {
+  dot: remember((raw) => readNumber(raw, "dot")),
+  comma: remember((raw) => readNumber(raw, "comma")),
+};
+/** The number in a cell with its currency or percent sign, or null when it is something else. */
+export const parseNumber = (raw: string, style: "dot" | "comma"): ParsedNumber | null => numberIn[style](raw);
+
+function readNumber(raw: string, style: "dot" | "comma"): ParsedNumber | null {
   const parts = splitNumber(raw);
   if (!parts) return null;
   const n = toNumber(parts.body, style);
@@ -266,7 +286,14 @@ function utc(y: number, m: number, d: number, hh = 0, mm = 0, ss = 0): number | 
   return new Date(t).getUTCDate() === d ? t : null;
 }
 
-export function parseDate(raw: string, order: "dmy" | "mdy"): number | null {
+const dateIn = {
+  dmy: remember((raw) => readDate(raw, "dmy")),
+  mdy: remember((raw) => readDate(raw, "mdy")),
+};
+/** The date in a cell as UTC milliseconds, or null. */
+export const parseDate = (raw: string, order: "dmy" | "mdy"): number | null => dateIn[order](raw);
+
+function readDate(raw: string, order: "dmy" | "mdy"): number | null {
   const s = raw.trim().replace(/\s+/g, " ");
   if (s.length < 4 || s.length > 32) return null;
   let m: RegExpExecArray | null;
@@ -350,7 +377,8 @@ export function importGrid(rows: string[][]): DataState {
 export function transposeCells(cells: string[][]): string[][];
 export function transposeCells(cells: boolean[][], empty: false): boolean[][];
 export function transposeCells(cells: (string | boolean)[][], empty: string | boolean = ""): (string | boolean)[][] {
-  const width = Math.max(0, ...cells.map((r) => r.length));
+  let width = 0;
+  for (const row of cells) width = Math.max(width, row.length);
   return Array.from({ length: width }, (_, c) => cells.map((r) => r[c] ?? empty));
 }
 
@@ -395,7 +423,8 @@ function matches(filter: RowFilter, col: Column, row: number, style: "dot" | "co
 
 /** Reads the grid into typed columns, then applies the row filters and the sort. */
 export function buildDataset(data: DataState, display = data.cells): Dataset {
-  const width = Math.max(1, ...data.cells.map((r) => r.length));
+  let width = 1;
+  for (const row of data.cells) width = Math.max(width, row.length);
   const header = data.hasHeader ? (display[0] ?? []) : [];
   const start = data.hasHeader ? 1 : 0;
   const indices = data.cells.map((_, i) => i).filter((i) => i >= start && data.cells[i].some((c) => c.trim() !== ""));
@@ -430,7 +459,7 @@ export function buildDataset(data: DataState, display = data.cells): Dataset {
       time,
       prefix: mostCommon(good.map((p) => p.prefix)),
       suffix: mostCommon(good.map((p) => p.suffix)),
-      decimals: Math.min(4, Math.max(0, ...good.map((p) => p.decimals))),
+      decimals: Math.min(4, good.reduce((most, p) => Math.max(most, p.decimals), 0)),
     });
   }
 
@@ -463,6 +492,7 @@ export function buildDataset(data: DataState, display = data.cells): Dataset {
     rowCount: rows.length,
     totalRows: body.length,
     decimal,
+    dateOrder: orders,
   };
 }
 

@@ -1,0 +1,418 @@
+import { t } from "@/i18n";
+import { niceScaleFixed, type Scale } from "../format";
+import { inkOn } from "../palettes";
+import { el, truncate, type SvgNode } from "../svg";
+import { trendOf } from "../trend";
+import type { StackMode } from "../types";
+import { annotate } from "./annotate";
+import { PERCENT, PERCENT_UNIT, drawNames, gutter, onLines, planNames, softZero, valueAxis, valueScale } from "./axis";
+import { addHit, addMark, fmtData, fmtFull, fmtTyped, inFocus, label, layer, sharedUnit, startOver, tickLabels, toneOf, type Ctx, type Prepared } from "./context";
+import { frame, legendAt, type LegendItem } from "./frame";
+import { clearest, flag, take } from "./placing";
+import { bar, clamp, curve, r2, spread, type Pt, type Rect } from "./shapes";
+import { findCategory, hasNegative, isOuter, stackSeries, stretchMean, type Stacked } from "./stack";
+
+type Role = "bar" | "line" | "area";
+
+interface Plan {
+  P: Prepared;
+  n: number;
+  roles: Role[];
+  /** Series drawn as bars, in slot order. */
+  bars: number[];
+  stack: StackMode;
+  st: Stacked;
+  isStacked: (s: number) => boolean;
+  /** 1 for lines on their own axis at the right. */
+  axisOf: number[];
+  dual: boolean;
+  /** Points stand at their date or number. */
+  continuous: boolean;
+  lo: number[];
+  hi: number[];
+  zero: boolean;
+}
+
+function reorder(P: Prepared, order: number[]): Prepared {
+  const pick = <T,>(list: T[]) => order.map((i) => list[i]);
+  return { ...P, categories: pick(P.categories), rows: pick(P.rows), xNum: pick(P.xNum), series: P.series.map((s) => ({ ...s, values: pick(s.values) })) };
+}
+
+function makePlan(c: Ctx, input: Prepared): Plan {
+  const { spec } = c;
+  const { type } = spec;
+  const lineSet = new Set(spec.lineSeries);
+  const roles: Role[] = input.series.map((s) => (type === "column" ? "bar" : type === "line" ? "line" : type === "area" ? "area" : lineSet.has(s.col.index) ? "line" : "bar"));
+  if (type === "combo" && roles.length > 1 && !roles.includes("line")) roles[roles.length - 1] = "line";
+  if (type === "combo" && roles.length > 0 && !roles.includes("bar")) roles[0] = "bar";
+  const bars = roles.map((_, s) => s).filter((s) => roles[s] === "bar");
+  const stack: StackMode = type === "line" ? "none" : type === "combo" && spec.stack === "percent" ? "stacked" : spec.stack;
+  const dual = type === "combo" && spec.secondAxis && roles.includes("line") && bars.length > 0;
+  const axisOf = roles.map((r) => (dual && r === "line" ? 1 : 0));
+
+  // Lines and areas space their points by date or number when the x column has one.
+  let P = input;
+  const n = P.categories.length;
+  const xs = P.xNum;
+  const continuous = bars.length === 0 && spec.xScale === "auto" && (P.xKind === "date" || P.xKind === "number") && n >= 2 && xs.every((v) => v !== null) && xs.some((v) => v !== xs[0]);
+  if (continuous) P = reorder(P, xs.map((_, i) => i).sort((a, b) => (xs[a] as number) - (xs[b] as number) || a - b));
+
+  const stackable = roles.map((_, s) => s).filter((s) => roles[s] === (type === "area" ? "area" : "bar"));
+  const stacked = stack !== "none" && stackable.length > 0;
+  const st = stackSeries(P, stackable, stack);
+  if (stack === "percent" && hasNegative(P, stackable)) c.warnings.push(t("100% stacking ignores negative values."));
+  const isStacked = (s: number) => stacked && stackable.includes(s);
+
+  // Value domains for the left axis (0) and, for combos with two axes, the right one (1).
+  const lo = [Infinity, Infinity];
+  const hi = [-Infinity, -Infinity];
+  P.series.forEach((series, s) => {
+    const a = axisOf[s];
+    for (let i = 0; i < n; i++) {
+      const v = series.values[i];
+      const ends = isStacked(s) ? [st.from[s][i], st.to[s][i]] : v === null ? [] : [v];
+      for (const end of ends) {
+        lo[a] = Math.min(lo[a], end);
+        hi[a] = Math.max(hi[a], end);
+      }
+    }
+  });
+  return { P, n, roles, bars, stack, st, isStacked, axisOf, dual, continuous, lo, hi, zero: spec.zero || roles.some((r, s) => axisOf[s] === 0 && r !== "line") };
+}
+
+/** Columns, lines, areas and their combinations: categories along the bottom, values up the side. */
+export function drawVertical(c: Ctx, input: Prepared): void {
+  const plan = makePlan(c, input);
+  const count = plan.P.series.length;
+  if (c.spec.legend === "auto" && plan.bars.length === 0 && count >= 2 && count <= 6) {
+    // Names at the ends of the lines beat a legend, as long as they fit.
+    const before = c.warnings.length;
+    if (paint(c, plan, true)) return;
+    startOver(c, before);
+  }
+  paint(c, plan, false);
+}
+
+function paint(c: Ctx, plan: Plan, endNames: boolean): boolean {
+  const { spec, fs } = c;
+  const { P, n, roles, bars, stack, st, isStacked, axisOf, dual, continuous } = plan;
+  const hasBars = bars.length > 0;
+  const stacked = hasBars && isStacked(bars[0]);
+  const on = onLines(c);
+  /** Lines step back as a whole. The stretch in focus is drawn on top of them. */
+  const strokeOf = (s: number) => (c.spot?.keys && roles[s] !== "bar" ? (P.series.length > 1 && inFocus(c, P.series[s].col.index, null) ? P.series[s].color : roles[s] === "area" ? c.quiet : c.quietLine) : toneOf(c, P, s, null, roles[s] === "line" ? c.quietLine : c.quiet));
+  /** Segments of a stack cannot turn grey: they would run together. Side by side, two greys keep the pairs apart. */
+  const barTone = (s: number, i: number) => toneOf(c, P, s, stacked && P.series.length > 1 ? null : P.categories[i], bars.length > 1 && bars.indexOf(s) % 2 === 1 ? c.quietLine : c.quiet);
+  const strong = (s: number) => !!c.spot && c.spot.series.length > 0 && c.spot.series.includes(P.series[s].col.index);
+
+  const items: LegendItem[] = P.series.map((s, i) => ({ label: s.name, color: strokeOf(i), shape: roles[i] === "line" ? "line" : "square", strong: strong(i) }));
+  const fr = frame(c, endNames ? { items: [], pos: "none" } : { items, pos: legendAt(c, P.series.length) });
+  const plot: Rect = { ...fr.plot };
+  const target = clamp(Math.round((plot.h - fs * 3) / (c.base * 3.4)), 2, 8);
+  const s0 = stack === "percent" ? PERCENT : valueScale(c, plan.lo[0], plan.hi[0], { zero: plan.zero, target, bars: hasBars });
+  const s1 = dual ? niceScaleFixed(...softZero(plan.lo[1], plan.hi[1], spec.zero), s0.ticks.length - 1) : null;
+  const scales: Scale[] = [s0, s1 ?? s0];
+
+  const cols0 = P.series.filter((_, s) => axisOf[s] === 0).map((s) => s.col);
+  const cols1 = P.series.filter((_, s) => axisOf[s] === 1).map((s) => s.col);
+  const unit0 = stack === "percent" ? PERCENT_UNIT : sharedUnit(c, cols0);
+  const ticks0 = tickLabels(c, s0, unit0);
+  const ticks1 = s1 ? tickLabels(c, s1, sharedUnit(c, cols1)) : [];
+  const yTitle = spec.yTitle.trim() || (dual ? cols0.map((col) => col.name).join(", ") : "");
+  const y2Title = dual ? spec.y2Title.trim() || cols1.map((col) => col.name).join(", ") : "";
+
+  // Which marks get their value printed.
+  const labelBars = hasBars && !stacked && (spec.labels === "on" || (spec.labels === "auto" && bars.length === 1 && n <= 24));
+  const labelSegments = stacked && (spec.labels === "on" || (spec.labels === "auto" && n <= 16));
+  const labelPoints = spec.labels === "on" && roles.some((r) => r !== "bar");
+  const crossed = spec.trend !== "none" || spec.annotations.some((a) => a.kind === "mean" || (a.kind === "line" && a.axis === "value"));
+  // Bars that carry their own numbers need neither grid nor scale.
+  const bare = on && labelBars && spec.grid === "auto" && !spec.yTitle.trim() && bars.length === P.series.length && spec.trend === "none";
+
+  const names = P.series.map((s) => truncate(s.name, c.W * 0.22, fs, 600, c.measure));
+  const left = bare ? 0 : Math.min(gutter(c, ticks0, yTitle), plot.w * 0.4);
+  let right = on || bare ? 0 : fs * 0.8;
+  if (s1) right = gutter(c, ticks1, y2Title);
+  if (endNames) right = Math.max(...names.map((name) => c.measure(name, fs, 600))) + fs * 1.1;
+  const topExtra = labelBars || labelPoints || (on && !bare) ? fs * 1.6 : fs * 0.6;
+  plot.x += left;
+  plot.w = Math.max(20, plot.w - left - right);
+  plot.y += topExtra;
+  plot.h -= topExtra;
+
+  // Horizontal positions.
+  const band = plot.w / Math.max(1, n);
+  const inset = Math.min(c.base * 0.9, plot.w * 0.04);
+  const xs = P.xNum as number[];
+  const xAt = (v: number) => plot.x + inset + ((v - xs[0]) / (xs[n - 1] - xs[0])) * (plot.w - inset * 2);
+  const cx = (i: number): number => {
+    if (hasBars) return plot.x + band * (i + 0.5);
+    if (continuous) return xAt(xs[i]);
+    return n === 1 ? plot.x + plot.w / 2 : plot.x + inset + (i / (n - 1)) * (plot.w - inset * 2);
+  };
+  const edges = (i: number): [number, number] => {
+    if (hasBars) return [plot.x + band * i, plot.x + band * (i + 1)];
+    return [i === 0 ? plot.x : (cx(i - 1) + cx(i)) / 2, i === n - 1 ? plot.x + plot.w : (cx(i) + cx(i + 1)) / 2];
+  };
+  const xTitle = spec.xTitle.trim();
+  const xPlan = planNames(c, P, band, { bars: hasBars, continuous, bounds: [fr.plot.x, endNames ? plot.x + plot.w + right : c.W - c.pad * 0.6], at: continuous ? xAt : undefined });
+  plot.h = Math.max(20, plot.h - xPlan.height - (xTitle ? fs * 1.9 : 0));
+
+  const py = (v: number, axis = 0): number => {
+    const s = scales[axis];
+    return plot.y + plot.h - ((clamp(v, s.min, s.max) - s.min) / (s.max - s.min)) * plot.h;
+  };
+  const zero = py(0);
+  const topOf = (s: number, i: number) => (isStacked(s) ? py(st.to[s][i]) : py(P.series[s].values[i] ?? 0, axisOf[s]));
+
+  // Names at the line ends: keep them only if each stays next to its line.
+  let endY: number[] = [];
+  if (endNames) {
+    if (P.series.some((s) => s.values[n - 1] === null)) return false;
+    const targets = P.series.map((_, s) => (isStacked(s) ? (py(st.from[s][n - 1]) + py(st.to[s][n - 1])) / 2 : topOf(s, n - 1)));
+    endY = spread(targets, fs * 1.2, plot.y, plot.y + plot.h);
+    if (endY.some((y, s) => Math.abs(y - targets[s]) > fs * 1.4)) return false;
+  }
+
+  c.plot = plot;
+  c.axis = { dir: "y", min: s0.min, max: s0.max, from: plot.y + plot.h, to: plot.y };
+  const areas: SvgNode[] = [];
+  const marks: SvgNode[] = [];
+  const lines: SvgNode[] = [];
+  const words: SvgNode[] = [];
+  const targets: SvgNode[] = [];
+
+  const showH = !bare && ["auto", "horizontal", "both"].includes(spec.grid);
+  const axisLeft = valueAxis(c, { frame: fr.plot, plot, scale: s0, texts: bare ? s0.ticks.map(() => "") : ticks0, title: yTitle, y: (v) => py(v), side: "left", lines: showH });
+  const axisRight = s1 ? valueAxis(c, { frame: fr.plot, plot, scale: s1, texts: ticks1, title: y2Title, y: (v) => py(v, 1), side: "right", lines: false }) : { grid: [], words: [] };
+  const grid = [...axisLeft.grid];
+  const xLabels = xPlan.labels(cx);
+  if (spec.grid === "vertical" || spec.grid === "both") {
+    for (const name of xLabels) {
+      const x = name.i >= 0 ? cx(name.i) : name.x;
+      grid.push(el("line", { x1: x, y1: plot.y, x2: x, y2: plot.y + plot.h, stroke: c.ink.grid, "stroke-width": c.hair }));
+    }
+  }
+  const axes = [...axisLeft.words, ...axisRight.words, ...drawNames(c, xPlan, xLabels, plot.y + plot.h, (i) => i >= 0 && !!c.spot?.keys?.has(P.categories[i]))];
+  if (xTitle) axes.push(label(c, truncate(xTitle, plot.w, fs, 400, c.measure), plot.x + plot.w / 2, plot.y + plot.h + xPlan.height + fs * 1.1, { anchor: "middle" }));
+
+  /* ---- bars */
+  const slots = stacked ? 1 : Math.max(1, bars.length);
+  const gap = c.hair * 2;
+  const share = clamp(spec.barShare, 0, 1);
+  const groupW = share > 0 ? Math.min(band * share, slots * c.base * 9 + (slots - 1) * gap) : Math.min(band * 0.78, slots * c.base * 3.4 + (slots - 1) * gap);
+  const barW = Math.max(1, (groupW - gap * (slots - 1)) / slots);
+  const radius = spec.round ? c.base * 0.3 : 0;
+  const slotX = (s: number, i: number) => (stacked ? cx(i) - barW / 2 : cx(i) - groupW / 2 + bars.indexOf(s) * (barW + gap));
+  bars.forEach((s, slot) => {
+    const series = P.series[s];
+    const texts = series.values.map((v) => (v === null ? "" : fmtData(c, v, series.col)));
+    const roomy = texts.every((text) => c.measure(text, fs, 600) <= (slots === 1 ? band - fs * 0.3 : barW + gap));
+    for (let i = 0; i < n; i++) {
+      const v = series.values[i];
+      if (v === null) continue;
+      const fill = barTone(s, i);
+      const x = slotX(s, i);
+      if (stacked) {
+        const a = st.from[s][i];
+        const b = st.to[s][i];
+        if (a === b) continue;
+        let y0 = py(a);
+        const y1 = py(b);
+        if (a !== 0 && Math.abs(y1 - y0) > gap * 1.5) y0 += b > a ? -gap : gap;
+        const box = { x, y: Math.min(y0, y1), w: barW, h: Math.abs(y1 - y0) };
+        marks.push(bar(box.x, box.y, box.w, box.h, radius, isOuter(st, bars.slice(slot + 1), i, b > a) ? (b > a ? "top" : "bottom") : "none", { fill }));
+        addMark(c, P, s, i, fill, { kind: "box", ...box }, { x: cx(i), y: y1 });
+        if (labelSegments) {
+          const text = stack === "percent" ? fmtData(c, st.share[s][i] ?? 0, null, PERCENT_UNIT) : texts[i];
+          if (box.h >= fs * 1.5 && c.measure(text, fs * 0.92, 600) <= barW - fs * 0.3) words.push(label(c, text, cx(i), box.y + box.h / 2 + fs * 0.33, { anchor: "middle", size: fs * 0.92, weight: 600, fill: inkOn(fill) }));
+        }
+        continue;
+      }
+      const y = py(v);
+      const box = { x, y: Math.min(y, zero), w: barW, h: Math.abs(y - zero) };
+      marks.push(bar(box.x, box.y, box.w, box.h, radius, v >= 0 ? "top" : "bottom", { fill }));
+      addMark(c, P, s, i, fill, { kind: "box", ...box }, { x: x + barW / 2, y });
+      if (!labelBars || !(roomy || spec.labels === "on") || c.measure(texts[i], fs, 600) > (slots === 1 ? band : barW + gap * 2 + fs * 0.4)) continue;
+      const near = !c.spot || inFocus(c, series.col.index, P.categories[i]);
+      // Reference lines run through the tops of the bars, so the numbers move down to their feet.
+      const foot = crossed && box.h >= fs * 2 && c.measure(texts[i], fs, 600) <= barW - fs * 0.3;
+      const at = { x: x + barW / 2, y: foot ? (v >= 0 ? zero - fs * 0.55 : zero + fs * 1.25) : v >= 0 ? y - fs * 0.45 : y + fs * 1.15 };
+      words.push(label(c, texts[i], at.x, at.y, { anchor: "middle", weight: near ? 600 : 400, fill: foot ? inkOn(fill) : near ? c.ink.ink : c.ink.ink2 }));
+      take(c, texts[i], at.x, at.y, { anchor: "middle", weight: 600 });
+    }
+  });
+
+  /* ---- areas and lines */
+  const dotR = c.lineW * 1.7;
+  const dot = (p: Pt, color: string, r = dotR) => el("circle", { cx: p.x, cy: p.y, r, fill: color, stroke: spec.transparent ? undefined : c.ink.surface, "stroke-width": spec.transparent ? undefined : c.hair * 1.5 });
+  const stroke = (pts: Pt[], color: string, width = c.lineW) => el("path", { d: curve(pts, spec.smooth), fill: "none", stroke: color, "stroke-width": width, "stroke-linejoin": "round", "stroke-linecap": spec.round ? "round" : "butt" });
+  const middle = (a: Pt, b: Pt): Pt => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+  /** Runs of consecutive points, split at missing values. */
+  const runs = (s: number): { pts: Pt[]; idx: number[] }[] => {
+    const out: { pts: Pt[]; idx: number[] }[] = [];
+    let cur: { pts: Pt[]; idx: number[] } | null = null;
+    for (let i = 0; i < n; i++) {
+      if (P.series[s].values[i] === null && !isStacked(s)) {
+        cur = null;
+        continue;
+      }
+      if (!cur) out.push((cur = { pts: [], idx: [] }));
+      cur.pts.push({ x: cx(i), y: topOf(s, i) });
+      cur.idx.push(i);
+    }
+    return out;
+  };
+  // Lines in focus are drawn last, on top of the others.
+  const order = P.series.map((_, s) => s).sort((a, b) => Number(!!c.spot && inFocus(c, P.series[a].col.index, null)) - Number(!!c.spot && inFocus(c, P.series[b].col.index, null)) || a - b);
+  const solo = P.series.length === 1;
+  for (const s of order) {
+    if (roles[s] === "bar") continue;
+    const series = P.series[s];
+    const color = strokeOf(s);
+    const filled = roles[s] === "area";
+    for (const run of runs(s)) {
+      const { pts, idx } = run;
+      const floor = (i: number) => (isStacked(s) ? py(st.from[s][i]) : zero);
+      idx.forEach((i, k) => {
+        const p = pts[k];
+        const stretch = [...(k > 0 ? [middle(pts[k - 1], p)] : []), p, ...(k < pts.length - 1 ? [middle(p, pts[k + 1])] : [])];
+        const low = [...(k > 0 ? [{ x: (pts[k - 1].x + p.x) / 2, y: (floor(idx[k - 1]) + floor(i)) / 2 }] : []), { x: p.x, y: floor(i) }, ...(k < pts.length - 1 ? [{ x: (p.x + pts[k + 1].x) / 2, y: (floor(i) + floor(idx[k + 1])) / 2 }] : [])];
+        addMark(c, P, s, i, color, filled ? { kind: "slab", top: stretch, low } : { kind: "strip", pts: stretch, width: c.lineW }, p);
+      });
+      if (filled && pts.length > 1) {
+        const back = idx.map((i, k) => ({ x: pts[k].x, y: floor(i) })).reverse();
+        const d = isStacked(s)
+          ? `${curve(pts, spec.smooth)}${curve(back, spec.smooth, "L")}Z`
+          : `${curve(pts, spec.smooth)}L${r2(back[0].x)} ${r2(zero)}L${r2(back[back.length - 1].x)} ${r2(zero)}Z`;
+        areas.push(el("path", { d, fill: color, "fill-opacity": isStacked(s) ? (on ? 1 : 0.86) : on && solo ? 0.9 : 0.16, stroke: isStacked(s) && !spec.transparent ? c.ink.surface : undefined, "stroke-width": isStacked(s) && !spec.transparent ? c.hair : undefined }));
+      }
+      // On top of bars a line needs an edge of paper to stay visible.
+      if (hasBars && pts.length > 1 && !spec.transparent) lines.push(stroke(pts, c.ink.surface, c.lineW * 2.4));
+      if (!isStacked(s) && pts.length > 1) lines.push(stroke(pts, color, strong(s) && !solo ? c.lineW * 1.25 : c.lineW));
+      if (spec.points || pts.length === 1) pts.forEach((p) => lines.push(dot(p, color)));
+      if (c.spot?.keys && inFocus(c, series.col.index, null)) {
+        // The stretch the headline is about, in the accent colour on top of its own line.
+        const hot = idx.map((i) => c.spot?.keys?.has(P.categories[i]) ?? false);
+        for (let k = 0; k < idx.length; k++) {
+          if (!hot[k] || (k > 0 && hot[k - 1])) continue;
+          let end = k;
+          while (end + 1 < idx.length && hot[end + 1]) end++;
+          const part = pts.slice(k, end + 1);
+          if (filled && !isStacked(s) && part.length > 1) areas.push(el("path", { d: `${curve(part, spec.smooth)}L${r2(part[part.length - 1].x)} ${r2(zero)}L${r2(part[0].x)} ${r2(zero)}Z`, fill: c.accent, "fill-opacity": on && solo ? 0.9 : 0.16 }));
+          if (part.length > 1) lines.push(stroke(part, c.accent, c.lineW * 1.7));
+          else lines.push(dot(pts[k], c.accent, dotR * 1.25));
+        }
+      }
+    }
+  }
+
+  // Values on points: every one when there are few, otherwise the last.
+  if (labelPoints) {
+    P.series.forEach((series, s) => {
+      if (roles[s] === "bar") return;
+      const idx = series.values.map((v, i) => (v === null ? -1 : i)).filter((i) => i >= 0);
+      for (const i of n <= 12 ? idx : idx.slice(-1)) {
+        if (endNames && i === n - 1) continue;
+        const text = fmtData(c, series.values[i] as number, series.col);
+        const w = c.measure(text, fs, 600);
+        const x = clamp(cx(i), plot.x + w / 2, plot.x + plot.w + right - w / 2 - 2);
+        const y = topOf(s, i) - fs * 0.65;
+        words.push(label(c, text, x, y, { anchor: "middle", weight: 600, fill: c.ink.ink }));
+        take(c, text, x, y, { anchor: "middle", weight: 600 });
+      }
+    });
+  }
+  if (endNames) {
+    P.series.forEach((series, s) => {
+      const x = plot.x + plot.w + fs * 0.1;
+      const last = { x: cx(n - 1), y: topOf(s, n - 1) };
+      if (!isStacked(s)) lines.push(dot(last, strokeOf(s)));
+      const y = endY[s];
+      if (Math.abs(y - last.y) > fs * 0.5 && !isStacked(s)) lines.push(el("line", { x1: last.x + dotR * 1.5, y1: last.y, x2: x + fs * 0.35, y2: y, stroke: c.ink.axis, "stroke-width": c.hair }));
+      if (isStacked(s)) words.push(el("rect", { x: x + fs * 0.1, y: y - fs * 0.35, width: fs * 0.62, height: fs * 0.7, fill: strokeOf(s) }));
+      const main = !c.spot || strong(s) || c.spot.series.length === 0;
+      words.push(label(c, names[s], x + (isStacked(s) ? fs * 0.95 : fs * 0.5), y + fs * 0.35, { weight: main ? 600 : 400, fill: main ? c.ink.ink : c.ink.ink2 }));
+      take(c, series.name, x + fs * 0.5, y + fs * 0.35, { weight: 600 });
+    });
+  }
+
+  /* ---- trend */
+  const overlay: SvgNode[] = [];
+  if (spec.trend !== "none") {
+    const kind = P.xKind === "date" || P.xKind === "number" ? (xs.every((v) => v !== null) ? P.xKind : "step") : "step";
+    const places = kind === "step" ? P.categories.map((_, i) => i + 1) : xs;
+    const rows = stacked || P.series.some((_, s) => isStacked(s)) ? [{ s: -1, values: P.categories.map((_, i) => P.series.reduce((sum, series, s) => (isStacked(s) ? sum + (series.values[i] ?? 0) : sum), 0)) }] : P.series.map((series, s) => ({ s, values: series.values }));
+    const shown = rows.filter((row) => row.s < 0 || !c.spot || c.spot.series.length === 0 || c.spot.series.includes(P.series[row.s].col.index)).slice(0, 4);
+    for (const row of stack === "percent" ? [] : shown) {
+      const trend = trendOf(spec, kind, places, row.values);
+      if (!trend) continue;
+      const axis = row.s < 0 ? 0 : axisOf[row.s];
+      const pts = trend.values.map((v, i) => (v === null ? null : { x: cx(i), y: py(v, axis) })).filter((p): p is Pt => p !== null);
+      const straight = trend.line && kind !== "number" && !continuous ? [pts[0], pts[pts.length - 1]] : pts;
+      const tone = solo || row.s < 0 ? c.ink.ink : strokeOf(row.s);
+      overlay.push(el("path", { d: curve(straight, false), fill: "none", stroke: tone, "stroke-width": c.hair * 2, "stroke-dasharray": trend.line ? `${r2(c.base * 0.5)} ${r2(c.base * 0.33)}` : undefined, "stroke-linejoin": "round" }));
+      c.paths.push(straight);
+      if (!spec.equation) continue;
+      const w = c.measure(trend.text, fs, 600);
+      const h = fs * 1.35;
+      const boxes = pts.slice().reverse().flatMap((p) => [
+        { x: clamp(p.x - w, plot.x, plot.x + plot.w - w), y: p.y - h - fs * 0.35, w, h },
+        { x: clamp(p.x - w, plot.x, plot.x + plot.w - w), y: p.y + fs * 0.35, w, h },
+      ]).filter((box) => box.y > plot.y - fs * 1.4 && box.y + h < plot.y + plot.h);
+      if (boxes.length > 0) overlay.push(...flag(c, trend.text, clearest(c, boxes.slice(0, 80)), { weight: 600, fill: c.ink.ink }));
+    }
+  }
+
+  // Hover targets: one per category, listing every series.
+  for (let i = 0; i < n; i++) {
+    const [x0, x1] = edges(i);
+    const hit = addHit(c, {
+      title: P.categories[i],
+      rows: P.series.map((series, s) => {
+        const v = series.values[i];
+        const part = stack === "percent" && isStacked(s) ? st.share[s][i] : null;
+        return { label: series.name, value: fmtFull(c, v, series.col) + (v === null || part === null ? "" : ` (${fmtData(c, part, null, PERCENT_UNIT)})`), color: roles[s] === "bar" ? barTone(s, i) : strokeOf(s) };
+      }),
+      guide: hasBars ? { x: x0, y: plot.y, w: x1 - x0, h: plot.h } : { x: cx(i), y: plot.y, w: 0, h: plot.h },
+    });
+    targets.push(el("rect", { x: x0, y: plot.y, width: x1 - x0, height: plot.h, fill: "#000000", "fill-opacity": 0, "data-h": hit, "data-hit": 1 }));
+  }
+
+  const notes = annotate(c, {
+    plot,
+    value: (v) => (v >= s0.min && v <= s0.max ? py(v) : null),
+    fmtValue: (v, d = 0) => fmtTyped(c, v, d, cols0[0] ?? null, unit0),
+    xPos: (key) => {
+      const i = findCategory(P, key);
+      if (i < 0) return null;
+      const [a, b] = edges(i);
+      return { c: cx(i), lo: a, hi: b };
+    },
+    point: (category, col) => {
+      const i = findCategory(P, category);
+      const s = P.series.findIndex((series) => series.col.index === col);
+      if (i < 0 || s < 0 || P.series[s].values[i] === null) return null;
+      const isBar = roles[s] === "bar";
+      return { x: isBar ? slotX(s, i) + barW / 2 : cx(i), y: topOf(s, i), bar: isBar, below: isBar && (P.series[s].values[i] as number) < 0 };
+    },
+    mean: (from, to, col) => {
+      const at = stretchMean(P, from, to, col);
+      if (!at) return null;
+      return hasBars
+        ? { value: at.value, lo: cx(at.first) - groupW / 2 - fs * 0.25, hi: cx(at.last) + groupW / 2 + fs * 0.25 }
+        : { value: at.value, lo: cx(at.first), hi: cx(at.last) };
+    },
+  });
+
+  c.out.push(
+    layer("frame", fr.nodes),
+    layer("grid", [...notes.ranges, ...grid, ...axes]),
+    layer("marks", [...areas, ...marks]),
+    // The zero line runs over the feet of the bars.
+    layer("marks", lines),
+    layer("words", [...notes.lines, ...overlay, ...words, ...notes.over]),
+    layer("targets", targets),
+  );
+  return true;
+}

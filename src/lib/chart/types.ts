@@ -11,7 +11,10 @@ export type ChartType =
   | "scatter"
   | "bubble"
   | "histogram"
-  | "heatmap";
+  | "heatmap"
+  | "slope"
+  | "waterfall"
+  | "multiples";
 
 export type StackMode = "none" | "stacked" | "percent";
 
@@ -64,6 +67,8 @@ export interface Dataset {
   /** Rows before filters were applied. */
   totalRows: number;
   decimal: "dot" | "comma";
+  /** How 03/04/2025 is read, per column. Typed dates are read the same way. */
+  dateOrder: ("dmy" | "mdy")[];
 }
 
 export type Separators = "1,234.5" | "1.234,5" | "1 234,5" | "1234.5";
@@ -77,13 +82,45 @@ export interface NumberFormat {
   compact: "auto" | "on" | "off";
 }
 
-export type Annotation = { seeded?: boolean } & (
+export type Annotation = {
+  seeded?: boolean;
+  /** Drawn for the story, so nobody has to be told when it does not suit this kind of chart. */
+  told?: boolean;
+} & (
   | { id: string; kind: "line"; axis: "value" | "x"; value: string; label: string }
   | { id: string; kind: "range"; axis: "value" | "x"; from: string; to: string; label: string }
   | { id: string; kind: "point"; category: string; series: number; label: string }
+  /** The average of one series over a stretch of categories. It follows the data. */
+  | { id: string; kind: "mean"; from: string; to: string; series: number; label: string }
   | { id: string; kind: "note"; text: string; x: number; y: number });
 
-export type FontId = "system" | "arial" | "verdana" | "trebuchet" | "georgia" | "times" | "mono";
+export type FontId = "franklin" | "system" | "arial" | "verdana" | "trebuchet" | "georgia" | "times" | "mono";
+
+/** What the chart is about. These marks take the accent colour, everything else steps back. */
+export interface Focus {
+  /** Column indices of the series in focus. The first takes the accent. Empty means every series. */
+  series: number[];
+  /** Category keys in focus, as they stand in the data. Empty means every category. */
+  keys: string[];
+}
+
+/** The finding behind the headline. While it is set, the chart keeps telling it as the numbers change. */
+export interface Story {
+  /** The id of a finding, or "auto" for whichever is strongest. */
+  id: string;
+  /** Write the title from it. */
+  title: boolean;
+  /** Colour the marks it is about and quieten the rest. */
+  color: boolean;
+  /** Draw its evidence, such as the two averages behind "doubled". */
+  mark: boolean;
+}
+
+export type ChartTheme =
+  | "light"
+  | "dark"
+  /** Colours come from the page's own CSS variables. Only for charts drawn on this site. */
+  | "page";
 
 export interface ChartSpec {
   type: ChartType;
@@ -107,13 +144,39 @@ export interface ChartSpec {
   xScale: "auto" | "even";
   /** Line and scatter value axes: always include zero. Bars always do. */
   zero: boolean;
+  /** Fixed ends of the value axis, or null to fit the data. */
+  axisMin: number | null;
+  axisMax: number | null;
   smooth: boolean;
   points: boolean;
+  /** A straight line through the data, or the average of the last few points. */
+  trend: "none" | "linear" | "average";
+  /** Points in the moving average. */
+  window: number;
+  /** Print the equation (or what the average covers) beside the trend line. */
+  equation: boolean;
+  /** Width of a bar as a share of its place, or 0 for slim bars that never grow wide. */
+  barShare: number;
+  /** Bars start at zero, because their length is the value. Only the page about chart mistakes breaks this rule. */
+  cut?: true;
+  /** Waterfall: close with a bar for the total. */
+  closing: boolean;
+  /** Small multiples: panels across, 0 for automatic. */
+  across: number;
+  /** Small multiples: every panel shares one value axis. */
+  sameScale: boolean;
+  /** Small multiples: the kind of panel. */
+  panel: "auto" | "line" | "column";
+
+  story: Story | null;
+  focus: Focus | null;
 
   seeded?: Partial<Record<"title" | "subtitle" | "source", boolean>>;
   title: string;
   subtitle: string;
   source: string;
+  /** Alternative text written by hand. Empty uses the description made from the data. */
+  alt: string;
   xTitle: string;
   yTitle: string;
   y2Title: string;
@@ -121,14 +184,31 @@ export interface ChartSpec {
   sizePreset: string;
   width: number;
   height: number;
-  theme: "light" | "dark";
+  theme: ChartTheme;
+  /** "news" is blue-black on white, "neutral" is plain grey. */
+  ink: "news" | "neutral";
   transparent: boolean;
   font: FontId;
   textScale: number;
+  titleWeight: number;
+  /** Size of the title against the default. */
+  titleScale: number;
+  /** Space around the chart against the default. */
+  margin: number;
+  /** The heavy rule above the title. */
+  rule: boolean;
+  /** Bars with round ends, instead of square ones. */
+  round: boolean;
+  /** Where the numbers of the value axis stand: on their grid lines, or beside the chart. */
+  axisLabels: "on" | "beside";
 
   palette: string;
+  /** The colours of the palette "own", in order. */
+  ownColors: string[];
   /** Per-series colour overrides, keyed by column index. */
   colors: Record<number, string>;
+  /** A series keeps its colour when others are switched off. */
+  steady: boolean;
   grid: "auto" | "none" | "horizontal" | "vertical" | "both";
   legend: "auto" | "top" | "bottom" | "right" | "none";
   labels: "auto" | "on" | "off";
@@ -154,6 +234,10 @@ export const SIZE_PRESETS: { id: string; label: string; hint: string; width: num
   { id: "custom", label: "Custom", hint: "any size", width: 960, height: 600 },
 ];
 
+export const MIN_WIDTH = 200;
+export const MIN_HEIGHT = 150;
+export const MAX_SIDE = 4000;
+
 export const CHART_TYPES: { id: ChartType; label: string; hint: string }[] = [
   { id: "column", label: "Column", hint: "Compare values across categories" },
   { id: "bar", label: "Bar", hint: "Horizontal bars, good for long labels" },
@@ -166,7 +250,15 @@ export const CHART_TYPES: { id: ChartType; label: string; hint: string }[] = [
   { id: "bubble", label: "Bubble", hint: "Scatter with a third number as size" },
   { id: "histogram", label: "Histogram", hint: "How one number is distributed" },
   { id: "heatmap", label: "Heatmap", hint: "A table coloured by value" },
+  { id: "slope", label: "Slope", hint: "Who gained and who lost between two points" },
+  { id: "waterfall", label: "Waterfall", hint: "How gains and losses add up" },
+  { id: "multiples", label: "Small multiples", hint: "One small chart for each series" },
 ];
+
+/** Types that plot a single value column. */
+export const SINGLE_SERIES: readonly ChartType[] = ["pie", "donut", "histogram", "waterfall"];
+/** Types whose x axis is a number instead of a category. */
+export const NUMERIC_X: readonly ChartType[] = ["scatter", "bubble", "histogram"];
 
 export function defaultSpec(): ChartSpec {
   return {
@@ -182,11 +274,24 @@ export function defaultSpec(): ChartSpec {
     bins: 0,
     xScale: "auto",
     zero: false,
+    axisMin: null,
+    axisMax: null,
     smooth: false,
     points: false,
+    trend: "none",
+    window: 3,
+    equation: true,
+    barShare: 0.72,
+    closing: true,
+    across: 0,
+    sameScale: true,
+    panel: "auto",
+    story: null,
+    focus: null,
     title: "",
     subtitle: "",
     source: "",
+    alt: "",
     xTitle: "",
     yTitle: "",
     y2Title: "",
@@ -194,11 +299,20 @@ export function defaultSpec(): ChartSpec {
     width: 1280,
     height: 720,
     theme: "light",
+    ink: "news",
     transparent: false,
-    font: "system",
+    font: "franklin",
     textScale: 1,
-    palette: "snap",
+    titleWeight: 900,
+    titleScale: 1.35,
+    margin: 1,
+    rule: true,
+    round: false,
+    axisLabels: "on",
+    palette: "desk",
+    ownColors: [],
     colors: {},
+    steady: true,
     grid: "auto",
     legend: "auto",
     labels: "auto",
@@ -206,6 +320,21 @@ export function defaultSpec(): ChartSpec {
     annotations: [],
   };
 }
+
+/** What charts saved before the redesign looked like. Opening one must not restyle it. */
+export const LEGACY_LOOK = {
+  font: "system",
+  titleWeight: 700,
+  titleScale: 1,
+  margin: 1,
+  rule: false,
+  round: true,
+  axisLabels: "beside",
+  ink: "neutral",
+  palette: "snap",
+  steady: false,
+  barShare: 0,
+} as const satisfies Partial<ChartSpec>;
 
 export function emptyData(): DataState {
   return { cells: [["", ""]], hasHeader: true, numberStyle: "auto", types: {}, sort: null, filters: [] };

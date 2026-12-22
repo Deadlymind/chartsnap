@@ -1,61 +1,103 @@
 import { locale, t } from "@/i18n";
-import { chartTypeName, formatList, rowCount } from "../presentation";
 import { stepDecimals } from "../format";
-import { getPalette } from "../palettes";
+import { colorCount, isCategorical } from "../palettes";
+import { chartTypeName, formatList, rowCount } from "../presentation";
 import { el, type Measure } from "../svg";
-import type { ChartSpec, Dataset } from "../types";
-import { drawHorizontal, drawVertical } from "./cartesian";
-import { FONTS, emptyState, fmtFull, makeCtx, prepare, type Scene } from "./context";
-import { drawHeatmap, drawHistogram, drawPie, drawScatter } from "./others";
+import { SINGLE_SERIES, type ChartSpec, type Dataset } from "../types";
+import { FONTS, fmtFull, makeCtx, prepare, type Prepared, type Scene, type Ctx } from "./context";
+import { emptyState } from "./frame";
+import { drawHeatmap } from "./heatmap";
+import { drawHistogram } from "./histogram";
+import { drawHorizontal } from "./horizontal";
+import { drawMultiples } from "./multiples";
+import { drawPie } from "./pie";
+import { drawScatter } from "./scatter";
+import { drawSlope } from "./slope";
+import { drawVertical } from "./vertical";
+import { drawWaterfall } from "./waterfall";
 
-export { FONTS, THEMES } from "./context";
-export type { Hit, Scene } from "./context";
+export { FONTS, inksOf } from "./context";
+export type { Hit, Scene, ValueAxis } from "./context";
+export type { Mark, Pt, Rect, Shape } from "./shapes";
 
-/** Turns data and a chart spec into a complete SVG document tree plus hover data and a table view. */
-export function buildScene(ds: Dataset, spec: ChartSpec, measure: Measure): Scene {
-  const c = makeCtx(ds, spec, measure);
-  const type = spec.type;
-  const sortable = type === "column" || type === "bar" || type === "pie" || type === "donut" || type === "combo";
-  const P = prepare(c, sortable);
+const SORTABLE: readonly ChartSpec["type"][] = ["column", "bar", "pie", "donut", "combo"];
 
-  let table = {
-    head: [P.xName, ...P.series.map((s) => s.name)],
-    rows: P.categories.map((cat, i) => [cat, ...P.series.map((s) => fmtFull(c, s.values[i], s.col))]),
-  };
-
-  if (ds.rowCount === 0) emptyState(c, ds.totalRows > 0 ? "Every row is filtered out. Loosen the filters to see the chart." : "Paste or type some data to see your chart.");
-  else if (P.series.length === 0) emptyState(c, "Pick at least one number column to plot.");
-  else if (type === "pie" || type === "donut") drawPie(c, P);
-  else if (type === "scatter" || type === "bubble") drawScatter(c, P);
-  else if (type === "histogram") {
-    const bins = drawHistogram(c, P);
-    if (bins) {
-      // Bin edges can be finer than the data (1.5 between whole numbers).
-      const edgeCol = { ...P.series[0].col, decimals: Math.max(P.series[0].col.decimals, stepDecimals(bins.step)) };
-      table = {
-        head: [t("{name} (from)", { name: P.series[0].name }), t("to"), t("Count")],
-        rows: bins.counts.map((count, i) => [fmtFull(c, bins.edges[i], edgeCol), fmtFull(c, bins.edges[i + 1], edgeCol), String(count)]),
-      };
-    }
-  } else if (type === "heatmap") drawHeatmap(c, P);
-  else if (type === "bar") drawHorizontal(c, P);
-  else drawVertical(c, P);
-
-  const palette = getPalette(spec.palette);
-  const cycles = palette.kind === "categorical" && type !== "heatmap" && type !== "histogram" && type !== "pie" && type !== "donut";
-  if (cycles && P.series.length > palette.colors.length) {
-    c.warnings.push(t(`This palette has ${palette.colors.length} colours, so some repeat. Plot fewer series, or set colours by hand.`));
-  }
-  if ((type === "column" || type === "combo") && P.categories.length > 60) c.warnings.push(t("That is a lot of columns. A line chart reads better for long series."));
-
-  const chart = chartTypeName(type);
-  const summary = t("{chart}. {series} by {category}, {rows}.", {
-    chart: spec.title.trim() ? t("{type} “{title}”", { type: chart, title: spec.title.trim() }) : chart,
+/** What somebody hears who cannot see the chart: its kind, its columns, and its two ends. */
+function describe(c: Ctx, P: Prepared): string {
+  const { spec } = c;
+  if (spec.alt.trim()) return spec.alt.trim();
+  const type = chartTypeName(spec.type);
+  const text = t("{chart}. {series} by {category}, {rows}.", {
+    chart: spec.title.trim() ? t("{type} “{title}”", { type, title: spec.title.trim() }) : type,
     series: formatList(P.series.map((s) => s.name)) || t("No series"),
     category: P.xName,
     rows: rowCount(P.categories.length),
   });
+  const shown = SINGLE_SERIES.includes(spec.type) ? P.series.slice(0, 1) : P.series;
+  interface Place {
+    s: number;
+    i: number;
+    v: number;
+  }
+  let high: Place | null = null;
+  let low: Place | null = null;
+  for (let s = 0; s < shown.length; s++) {
+    for (let i = 0; i < shown[s].values.length; i++) {
+      const v = shown[s].values[i];
+      if (v === null) continue;
+      if (!high || v > high.v) high = { s, i, v };
+      if (!low || v < low.v) low = { s, i, v };
+    }
+  }
+  const name = (at: Place) =>
+    `${P.categories[at.i]}${shown.length > 1 ? `, ${shown[at.s].name}` : ""}: ${fmtFull(c, at.v, shown[at.s].col)}`;
+  if (!high || !low || spec.type === "histogram") return text;
+  return `${text} ${t("Highest: {high}. Lowest: {low}.", { high: name(high), low: name(low) })}`;
+}
 
+function draw(c: Ctx, P: Prepared): Scene["table"] | null {
+  const { type } = c.spec;
+  if (c.ds.rowCount === 0) emptyState(c, c.ds.totalRows > 0 ? t("Every row is filtered out. Loosen the filters to see the chart.") : t("Paste or type some data to see your chart."));
+  else if (P.series.length === 0) emptyState(c, t("Pick at least one number column to plot."));
+  else if (P.series.every((s) => s.values.every((v) => v === null))) emptyState(c, t("These columns hold no numbers to plot."));
+  else if (type === "pie" || type === "donut") drawPie(c, P);
+  else if (type === "scatter" || type === "bubble") drawScatter(c, P);
+  else if (type === "heatmap") drawHeatmap(c, P);
+  else if (type === "bar") drawHorizontal(c, P);
+  else if (type === "slope") drawSlope(c, P);
+  else if (type === "waterfall") drawWaterfall(c, P);
+  else if (type === "multiples") drawMultiples(c, P);
+  else if (type === "histogram") {
+    const bins = drawHistogram(c, P);
+    if (!bins) return null;
+    const { name, col } = P.series[0];
+    // Bin edges can be finer than the data (1.5 between whole numbers).
+    const edge = { ...col, decimals: Math.max(col.decimals, stepDecimals(bins.step)) };
+    return {
+      head: [t("{name} (from)", { name }), t("to"), t("Count")],
+      rows: bins.counts.map((count, i) => [fmtFull(c, bins.edges[i], edge), fmtFull(c, bins.edges[i + 1], edge), String(count)]),
+    };
+  } else drawVertical(c, P);
+  return null;
+}
+
+/** Turns data and a chart spec into a complete SVG document tree plus hover data and a table view. */
+export function buildScene(ds: Dataset, spec: ChartSpec, measure: Measure): Scene {
+  const c = makeCtx(ds, spec, measure);
+  const { type } = spec;
+  const P = prepare(c, SORTABLE.includes(type));
+  const table = draw(c, P) ?? {
+    head: [P.xName, ...P.series.map((s) => s.name)],
+    rows: P.categories.map((name, i) => [name, ...P.series.map((s) => fmtFull(c, s.values[i], s.col))]),
+  };
+
+  const separate = isCategorical(spec) && !c.spot && !SINGLE_SERIES.includes(type) && type !== "heatmap" && type !== "slope";
+  if (separate && P.series.length > colorCount(spec)) {
+    c.warnings.push(t("This palette has {count} colours, so some repeat. Plot fewer series, or set colours by hand.", { count: colorCount(spec) }));
+  }
+  if ((type === "column" || type === "combo") && P.categories.length > 60) c.warnings.push(t("That is a lot of columns. A line chart reads better for long series."));
+
+  const summary = describe(c, P);
   const svg = el(
     "svg",
     {
@@ -67,14 +109,15 @@ export function buildScene(ds: Dataset, spec: ChartSpec, measure: Measure): Scen
       height: c.H,
       viewBox: `0 0 ${c.W} ${c.H}`,
       "font-family": (FONTS[spec.font] ?? FONTS.system).stack,
+      style: "font-variant-numeric:tabular-nums",
       role: "img",
-      "aria-label": spec.title.trim() || chart,
+      "aria-label": spec.title.trim() || chartTypeName(type),
     },
     [
       { tag: "desc", attrs: {}, children: [], text: summary },
-      ...(spec.transparent ? [] : [el("rect", { width: c.W, height: c.H, fill: c.ink.surface })]),
+      ...(spec.transparent ? [] : [el("rect", { width: c.W, height: c.H, fill: c.ink.surface, "data-part": "paper" })]),
       ...c.out,
     ],
   );
-  return { width: c.W, height: c.H, svg, hits: c.hits, warnings: c.warnings, table, summary };
+  return { width: c.W, height: c.H, svg, hits: c.hits, marks: c.marks, axis: c.axis, title: c.title, notes: c.notes, plot: c.plot, warnings: c.warnings, table, summary };
 }

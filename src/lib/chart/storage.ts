@@ -1,46 +1,51 @@
 import { SAMPLES, sampleDoc } from "./samples";
-import { defaultSpec, emptyData, uid, type ChartDoc } from "./types";
+import { LEGACY_LOOK, defaultSpec, emptyData, uid, type ChartDoc, type ChartSpec } from "./types";
 
 const SAVED_KEY = "chartsnap:charts:v1";
-const CURRENT_KEY = "chartsnap:current:v1";
+/** The draft of the versions before 2026. It moves to the shared draft store the first time it is found. */
+const OLD_DRAFT_KEY = "chartsnap:current:v1";
+/** What a visitor made on the home page, on its way to the editor. */
+const HANDOVER_KEY = "chartsnap:handover";
 
-/** Fills in anything missing, so charts saved by an older version still open. */
+const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+
+/** Fills in anything missing, so charts saved by an older version still open, and look the way they did. */
 export function normalizeDoc(raw: unknown): ChartDoc | null {
-  if (!raw || typeof raw !== "object") return null;
+  if (!isRecord(raw) || !isRecord(raw.data) || !Array.isArray(raw.data.cells)) return null;
   const doc = raw as Partial<ChartDoc>;
-  if (!doc.data || !Array.isArray(doc.data.cells)) return null;
   const base = defaultSpec();
-  const spec = { ...base, ...(doc.spec ?? {}) };
-  spec.number = { ...base.number, ...(doc.spec?.number ?? {}) };
+  const given: Partial<ChartSpec> = isRecord(doc.spec) ? doc.spec : {};
+  // Weight, size and margin of the title came with the redesign. Without them this is an older chart.
+  const look = given.titleWeight === undefined ? LEGACY_LOOK : {};
+  const spec: ChartSpec = { ...base, ...look, ...given };
+  if (spec.theme === "page") spec.theme = "light";
+  delete spec.cut;
+  spec.number = { ...base.number, ...(isRecord(given.number) ? given.number : {}) };
   spec.annotations = Array.isArray(spec.annotations) ? spec.annotations : [];
   spec.series = Array.isArray(spec.series) ? spec.series : [];
   spec.lineSeries = Array.isArray(spec.lineSeries) ? spec.lineSeries : [];
-  spec.colors = spec.colors && typeof spec.colors === "object" ? spec.colors : {};
-  // Only adopt untouched legacy examples. Existing custom documents carry no provenance.
-  if (doc.seededName === undefined && !doc.data.seeded && !spec.seeded) {
-    const sample = SAMPLES.find((s) => s.name === doc.name &&
-      (s.spec.title === spec.title || (s.id === "campaigns" && spec.title === "Search ads convert best for the money")));
-    if (sample) {
-      const original = sampleDoc(sample);
-      const oldData = { ...original.data, seeded: undefined };
-      const oldSpec = {
-        ...original.spec, title: spec.title, seeded: undefined, series: sample.id === "quarters" ? [1, 2] : original.spec.series,
-        annotations: sample.spec.annotations ?? [],
-      };
-      if (JSON.stringify(doc.data) === JSON.stringify(oldData) && JSON.stringify(spec) === JSON.stringify(oldSpec)) {
-        return { ...original, id: doc.id ?? original.id, updatedAt: doc.updatedAt ?? original.updatedAt };
-      }
-    }
-  }
+  spec.ownColors = Array.isArray(spec.ownColors) ? spec.ownColors : [];
+  spec.colors = isRecord(spec.colors) ? spec.colors : {};
+  const data = raw.data as Partial<ChartDoc["data"]>;
+  const cells = (data.cells as unknown[]).map((row) => (Array.isArray(row) ? row.map((c) => String(c ?? "")) : []));
   return {
     id: typeof doc.id === "string" ? doc.id : uid(),
     name: typeof doc.name === "string" ? doc.name : "Untitled chart",
     seededName: doc.seededName === true || typeof doc.name !== "string",
     copies: doc.copies,
     updatedAt: typeof doc.updatedAt === "number" ? doc.updatedAt : Date.now(),
-    data: { ...emptyData(), ...doc.data, cells: doc.data.cells.map((r) => (Array.isArray(r) ? r.map((c) => String(c ?? "")) : [])) },
+    data: { ...emptyData(), ...data, cells },
     spec,
   };
+}
+
+/** True when nobody has changed a sample since it was opened, so it need not be kept. */
+export function isUntouchedSample(doc: ChartDoc): boolean {
+  const cells = JSON.stringify(doc.data.cells);
+  return SAMPLES.some((sample) => {
+    const original = sampleDoc(sample);
+    return original.spec.title === doc.spec.title && original.spec.type === doc.spec.type && JSON.stringify(original.data.cells) === cells;
+  });
 }
 
 function read(key: string): unknown {
@@ -61,14 +66,46 @@ function write(key: string, value: unknown): boolean {
   }
 }
 
+function drop(key: string): void {
+  try {
+    window.localStorage.removeItem(key);
+  } catch {
+    // Storage is switched off, so there is nothing to remove.
+  }
+}
+
 export function loadSaved(): ChartDoc[] {
   const list = read(SAVED_KEY);
   if (!Array.isArray(list)) return [];
   return list.map(normalizeDoc).filter((d): d is ChartDoc => d !== null);
 }
 
-export const storeSaved = (docs: ChartDoc[]) => write(SAVED_KEY, docs);
+export function storeSaved(docs: ChartDoc[]): boolean {
+  if (docs.length > 0) return write(SAVED_KEY, docs);
+  drop(SAVED_KEY);
+  return true;
+}
 
-export const loadCurrent = () => normalizeDoc(read(CURRENT_KEY));
+/** The unfinished chart of an older version, once. */
+export function takeOldDraft(): ChartDoc | null {
+  const doc = normalizeDoc(read(OLD_DRAFT_KEY));
+  drop(OLD_DRAFT_KEY);
+  return doc && !isUntouchedSample(doc) ? doc : null;
+}
 
-export const storeCurrent = (doc: ChartDoc) => write(CURRENT_KEY, doc);
+export const handOver = (doc: ChartDoc): boolean => write(HANDOVER_KEY, { at: Date.now(), doc });
+
+/** The chart from the home page, if it was sent within the last two minutes. */
+export function takeHandover(): ChartDoc | null {
+  const parcel = read(HANDOVER_KEY);
+  drop(HANDOVER_KEY);
+  if (!isRecord(parcel) || typeof parcel.at !== "number" || Date.now() - parcel.at > 120_000) return null;
+  return normalizeDoc(parcel.doc);
+}
+
+/** Forgets every chart kept in this browser. */
+export function forgetCharts(): void {
+  drop(SAVED_KEY);
+  drop(OLD_DRAFT_KEY);
+  drop(HANDOVER_KEY);
+}
