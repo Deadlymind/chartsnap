@@ -74,50 +74,17 @@ export function createMeasure(family: string): Measure {
   };
 }
 
-/** Cuts a text into what a reader sees as letters or as words. */
-function cutter(granularity: "grapheme" | "word") {
-  let segmenter: Intl.Segmenter | undefined;
-  return (text: string): string[] => {
-    if (typeof Intl.Segmenter !== "function") return Array.from(text);
-    segmenter ??= new Intl.Segmenter(undefined, { granularity });
-    return Array.from(segmenter.segment(text), (part) => part.segment);
-  };
-}
-const characters = cutter("grapheme");
-const words = cutter("word");
+const characters = (s: string) => typeof Intl.Segmenter === "function"
+  ? Array.from(new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(s), (part) => part.segment)
+  : Array.from(s);
 
-/** Chinese and Japanese are written without spaces. */
-const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
-/** Particles, endings, closing brackets, commas and stops never begin a line. */
-const CLINGS = /^[\p{Script=Hiragana}ー\p{Pe}\p{Pf}\p{Po}\p{Pd}]/u;
-/** An opening bracket, a sign or a number never ends one. */
-const LEADS = /[\p{Ps}\p{Pi}\p{S}\p{Nd}]$/u;
-
-/** The parts of a line between which it may break, each with what stands before it if it does not. */
-function pieces(line: string): { text: string; gap: string }[] {
-  return line
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean)
-    .flatMap((word) => {
-      if (!UNSPACED.test(word)) return { text: word, gap: " " };
-      const parts: string[] = [];
-      for (const part of words(word)) {
-        const last = parts.length - 1;
-        if (last >= 0 && (CLINGS.test(part) || LEADS.test(parts[last]))) parts[last] += part;
-        else parts.push(part);
-      }
-      return parts.map((text, i) => ({ text, gap: i === 0 ? " " : "" }));
-    });
-}
-
-/** Greedy word wrap. A word wider than the line, such as a web address, breaks where it has to. */
+/** Greedy word wrap. Break unspaced text when it cannot fit on a line. */
 export function wrapText(text: string, maxWidth: number, size: number, weight: number, measure: Measure, maxLines = 3): string[] {
   const lines: string[] = [];
   for (const para of text.split(/\n/)) {
     let line = "";
-    for (const { text: word, gap } of pieces(para)) {
-      if (measure(word, size, weight) > maxWidth) {
+    for (const word of para.trim().split(/\s+/).filter(Boolean)) {
+      if (measure(word, size, weight) > maxWidth && /[^\x00-\x7f]/.test(word)) {
         if (line) lines.push(line);
         line = "";
         for (const ch of characters(word)) {
@@ -129,7 +96,7 @@ export function wrapText(text: string, maxWidth: number, size: number, weight: n
         }
         continue;
       }
-      const next = line ? line + gap + word : word;
+      const next = line ? `${line} ${word}` : word;
       if (line && measure(next, size, weight) > maxWidth) {
         lines.push(line);
         line = word;
@@ -143,21 +110,6 @@ export function wrapText(text: string, maxWidth: number, size: number, weight: n
     return kept;
   }
   return lines;
-}
-
-/** Wraps a headline into as few lines as fit, then evens the lines out so that no single word is left over. */
-export function balanceText(text: string, maxWidth: number, size: number, weight: number, measure: Measure, maxLines = 3): string[] {
-  const lines = wrapText(text, maxWidth, size, weight, measure, maxLines);
-  if (lines.length < 2 || text.includes("\n") || lines[lines.length - 1].endsWith("…")) return lines;
-  let low = maxWidth * 0.4;
-  let high = maxWidth;
-  for (let i = 0; i < 9; i++) {
-    const middle = (low + high) / 2;
-    if (wrapText(text, middle, size, weight, measure, maxLines + 1).length <= lines.length) high = middle;
-    else low = middle;
-  }
-  const even = wrapText(text, high, size, weight, measure, maxLines);
-  return even.length === lines.length ? even : lines;
 }
 
 /** Shortens text with an ellipsis so it fits. */

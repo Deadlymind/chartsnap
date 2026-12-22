@@ -40,50 +40,37 @@ function localizedCompact(value: number, lang: string): [number, string] {
   return [Number(amount), suffix];
 }
 
-/** Splits a large number into a short amount and its unit: 1,200 is 1.2 and "k". */
-function shorten(n: number): [number, string] {
-  if (n < 1e3) return [n, ""];
-  if (locale() !== "en") return localizedCompact(n, locale());
-  if (n >= 1e12) return [n / 1e12, "T"];
-  if (n >= 1e9) return [n / 1e9, "B"];
-  if (n >= 1e6) return [n / 1e6, "M"];
-  return [n / 1e3, "k"];
-}
-
 /** Formats a number for a chart: grouping, decimal mark, prefix/suffix and optional 1.2k shortening. */
 export function formatValue(v: number, nf: NumberFormat, opts: FormatOptions): string {
   if (!Number.isFinite(v)) return "";
   const [T, D] = SEPARATORS[nf.separators] ?? SEPARATORS["1,234.5"];
-  const size = Math.abs(v);
-  const [short, unit] = opts.compact ? shorten(size) : [size, ""];
-  const print = (n: number, of: string): string => {
-    if (nf.decimals !== "auto") return n.toFixed(nf.decimals);
-    if (!of) return n.toFixed(Math.max(0, Math.min(8, opts.decimals)));
-    const need = opts.step ? stepDecimals((opts.step * n) / size) : 0;
-    return trimZeros(n.toFixed(Math.min(8, Math.max(n >= 100 ? 0 : n >= 10 ? 1 : 2, need))));
-  };
-  let fixed = print(short, unit);
-  let suffix = unit;
-  // Rounding can reach the next unit: 999,950 reads 1M, not 1,000k.
-  if (unit && Number(fixed) >= 1000) {
-    const [n, next] = shorten((size / short) * Number(fixed));
-    if (next !== unit) {
-      fixed = print(n, next);
-      suffix = next;
-    }
+  let n = Math.abs(v);
+  let unit = "";
+  if (opts.compact) {
+    if (n >= 1e3 && locale() !== "en") [n, unit] = localizedCompact(n, locale());
+    else if (n >= 1e12) [n, unit] = [n / 1e12, "T"];
+    else if (n >= 1e9) [n, unit] = [n / 1e9, "B"];
+    else if (n >= 1e6) [n, unit] = [n / 1e6, "M"];
+    else if (n >= 1e3) [n, unit] = [n / 1e3, "k"];
   }
+  let fixed: string;
+  if (nf.decimals !== "auto") fixed = n.toFixed(nf.decimals);
+  else if (unit) {
+    const need = opts.step ? stepDecimals((opts.step * n) / Math.abs(v)) : 0;
+    fixed = trimZeros(n.toFixed(Math.min(8, Math.max(n >= 100 ? 0 : n >= 10 ? 1 : 2, need))));
+  }
+  else fixed = n.toFixed(Math.max(0, Math.min(8, opts.decimals)));
   const [whole, frac] = fixed.split(".");
   const grouped = T ? whole.replace(/\B(?=(\d{3})+(?!\d))/g, T) : whole;
   const sign = v < 0 && Number(fixed) !== 0 ? "\u2212" : "";
-  return `${sign}${opts.prefix ?? ""}${grouped}${frac ? D + frac : ""}${suffix}${opts.suffix ?? ""}`;
+  return `${sign}${opts.prefix ?? ""}${grouped}${frac ? D + frac : ""}${unit}${opts.suffix ?? ""}`;
 }
 
-/** The next round step: 1, 2, 2.5, 5 or 10 of the size that is needed. Whole things are never counted in halves. */
-export function niceStep(raw: number, whole = false): number {
-  if (!(raw > 0) || !Number.isFinite(raw) || (whole && raw < 1)) return 1;
+export function niceStep(raw: number): number {
+  if (!(raw > 0) || !Number.isFinite(raw)) return 1;
   const pow = Math.pow(10, Math.floor(Math.log10(raw)));
   const f = raw / pow;
-  const nice = f <= 1 ? 1 : f <= 2 || (whole && pow === 1 && f <= 2.5) ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10;
+  const nice = f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10;
   return nice * pow;
 }
 
@@ -97,41 +84,19 @@ export interface Scale {
 }
 
 /** Round axis bounds and ticks that cover [min, max] with about `target` intervals. */
-export function niceScale(min: number, max: number, target: number, whole = false): Scale {
+export function niceScale(min: number, max: number, target: number): Scale {
   if (!Number.isFinite(min) || !Number.isFinite(max)) [min, max] = [0, 1];
   if (min === max) {
     if (min === 0) max = 1;
     else if (min > 0) min = 0;
     else max = 0;
   }
-  // Close to the limits of a double (1e15 and 1e15 + 1) the step has to stay large enough to be told apart.
-  const step = niceStep(Math.max((max - min) / Math.max(1, target), Math.max(Math.abs(min), Math.abs(max)) * 1e-9), whole);
+  const step = niceStep((max - min) / Math.max(1, target));
   const lo = clean(Math.floor(min / step + 1e-9) * step);
   const hi = clean(Math.ceil(max / step - 1e-9) * step);
   const ticks: number[] = [];
   for (let i = 0; lo + i * step <= hi + step * 1e-6; i++) ticks.push(clean(lo + i * step));
   return { min: lo, max: hi, step, ticks };
-}
-
-/** Pins one or both ends of a scale and keeps round ticks between them. */
-export function pinScale(scale: Scale, min: number | null, max: number | null, target: number, whole = false): Scale {
-  const lo = min ?? scale.min;
-  const hi = max ?? scale.max;
-  if (!(hi > lo) || (lo === scale.min && hi === scale.max)) return scale;
-  // Between 0.2 and 0.8 there is no whole number to stand on.
-  const step = niceStep((hi - lo) / Math.max(1, target), whole && hi - lo >= 2);
-  const ticks: number[] = [];
-  for (let i = Math.ceil(lo / step - 1e-9); i * step <= hi + step * 1e-9; i++) ticks.push(clean(i * step));
-  return { min: lo, max: hi, step, ticks };
-}
-
-/** Cuts an empty top or bottom off a scale. In a small panel the room is worth more than a last round number. */
-export function snugScale(scale: Scale, lo: number, hi: number): Scale {
-  const air = (scale.max - scale.min) * 0.04;
-  const max = scale.ticks.length > 2 && scale.max - hi > scale.step * 0.4 ? Math.max(hi + air, scale.ticks[scale.ticks.length - 2]) : scale.max;
-  const min = scale.ticks.length > 2 && lo - scale.min > scale.step * 0.4 ? Math.min(lo - air, scale.ticks[1]) : scale.min;
-  if (max === scale.max && min === scale.min) return scale;
-  return { ...scale, min, max, ticks: scale.ticks.filter((v) => v >= min && v <= max) };
 }
 
 /** A round scale with exactly `intervals` steps, so a second axis lines up with the first one's gridlines. */
@@ -152,13 +117,6 @@ export function niceScaleFixed(min: number, max: number, intervals: number): Sca
     step = niceStep(step * 1.01);
   }
   return niceScale(min, max, intervals);
-}
-
-/** A share as it is printed, in percent: 99.7 is not all of it, and a crumb is not nothing. `usual` holds for everything between. */
-export function honestShare(pct: number, usual: number): { pct: number; decimals: number } {
-  if (pct > 99.5 && pct < 100) return { pct: Math.min(pct, 99.9), decimals: 1 };
-  if (pct > 0 && pct < 0.05) return { pct, decimals: Math.min(4, Math.ceil(-Math.log10(pct))) };
-  return { pct, decimals: usual };
 }
 
 /** How many decimals a tick step needs (0.25 needs 2). */

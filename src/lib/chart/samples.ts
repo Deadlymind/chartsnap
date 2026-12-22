@@ -1,7 +1,5 @@
 import { buildDataset, importGrid, parseDelimited, suggestMapping } from "./parse";
-import { AUTO_STORY } from "./document";
-import { factsOf, findStories } from "./findings";
-import { SEEDED_FIELDS, defaultSpec, uid, type ChartDoc, type ChartSpec } from "./types";
+import { defaultSpec, uid, type ChartDoc, type ChartSpec } from "./types";
 
 export interface Sample {
   id: string;
@@ -31,26 +29,6 @@ function scores(): string {
 /** Every figure below is made up for demonstration. */
 export const SAMPLES: Sample[] = [
   {
-    id: "umbrellas",
-    name: "Umbrella sales",
-    blurb: "Columns with a headline written from the data",
-    text: `Month\tUmbrella sales
-Jan\t42
-Feb\t38
-Mar\t45
-Apr\t81
-May\t88
-Jun\t79
-Jul\t92
-Aug\t86`,
-    spec: {
-      type: "column",
-      subtitle: "Umbrellas sold per month, Drizzle & Sons",
-      source: "Source: sample data (fictional)",
-      story: AUTO_STORY,
-    },
-  },
-  {
     id: "revenue",
     name: "Monthly revenue by plan",
     blurb: "Line chart with dates and direct labels",
@@ -69,7 +47,6 @@ Nov 2025\t$20,900\t$41,300\t$44,800
 Dec 2025\t$21,700\t$44,600\t$51,300`,
     spec: {
       type: "line",
-      focus: { series: [3], keys: [] },
       title: "Enterprise overtook every other plan in 2025",
       subtitle: "Monthly recurring revenue by plan, US dollars",
       source: "Source: sample data (fictional)",
@@ -90,7 +67,6 @@ Focaccia\t905`,
     spec: {
       type: "column",
       sort: "desc",
-      focus: { series: [1], keys: ["Croissant"] },
       title: "Croissants are the best seller",
       subtitle: "Units sold in March, Harbour Street Bakery",
       source: "Source: sample data (fictional)",
@@ -133,7 +109,6 @@ Events\t560
 Partners\t410`,
     spec: {
       type: "donut",
-      focus: { series: [1], keys: ["Organic search"] },
       title: "Search brings in four of every ten sign-ups",
       subtitle: "New accounts by acquisition channel, last 12 months",
       source: "Source: sample data (fictional)",
@@ -160,7 +135,6 @@ Trade show\t$13,400\t720\t44,000`,
       series: [2],
       size: 3,
       label: 0,
-      focus: { series: [2], keys: ["Search ads"] },
       title: "Search ads brought in the most sign-ups",
       subtitle: "Spend against sign-ups per campaign. Bubble area shows reach.",
       source: "Source: sample data (fictional)",
@@ -216,124 +190,8 @@ Meetings are a good use of time\t173\t141\t186`,
       type: "bar",
       stack: "percent",
       palette: "tealbrown",
-      focus: { series: [], keys: ["Meetings are a good use of time"] },
       title: "Meetings are the weak spot",
       subtitle: "Staff survey, share of 500 answers per statement",
-      source: "Source: sample data (fictional)",
-    },
-  },
-  {
-    id: "lunch",
-    name: "Lunch on Harbour Street",
-    blurb: "Slope chart: the same places in two years",
-    text: `Place\tMarch 2024\tMarch 2025
-Noodle bar\t1,120\t1,760
-Salad counter\t1,480\t1,130
-Sandwich van\t960\t1,240
-Pie shop\t1,310\t1,390
-Fish and chips\t1,650\t1,580
-Soup kitchen\t540\t820`,
-    spec: {
-      type: "slope",
-      focus: { series: [], keys: ["Noodle bar"] },
-      title: "The noodle bar took over lunch",
-      subtitle: "Lunches sold on Harbour Street",
-      source: "Source: sample data (fictional)",
-    },
-  },
-  {
-    id: "budget",
-    name: "Village fête accounts",
-    blurb: "Waterfall: how gains and losses add up",
-    text: `Item\tAmount
-In the tin\t£420
-Entry tickets\t£1,340
-Cake stall\t£685
-Raffle\t£510
-Marquee hire\t-£980
-Brass band\t-£350
-Lost rabbit\t-£45`,
-    spec: {
-      type: "waterfall",
-      title: "The marquee ate most of the ticket money",
-      subtitle: "Village fête accounts, from the tin to the tin",
-      source: "Source: sample data (fictional)",
-      focus: { series: [1], keys: ["Marquee hire"] },
-    },
-  },
-  {
-    id: "shop",
-    name: "A corner shop through the year",
-    blurb: "Small multiples: one panel for each product",
-    text: `Month\tIce cream\tUmbrellas\tSoup\tSun cream\tCandles\tGloves
-Jan\t22\t61\t142\t4\t70\t88
-Feb\t26\t58\t131\t6\t66\t74
-Mar\t48\t72\t104\t15\t52\t41
-Apr\t85\t90\t76\t38\t38\t17
-May\t132\t64\t48\t79\t24\t5
-Jun\t176\t45\t29\t124\t16\t2
-Jul\t208\t38\t21\t158\t12\t1
-Aug\t195\t43\t24\t149\t18\t2
-Sep\t118\t69\t55\t62\t36\t12
-Oct\t64\t94\t98\t18\t68\t43
-Nov\t31\t88\t133\t5\t104\t81
-Dec\t24\t66\t151\t3\t147\t96`,
-    spec: {
-      type: "multiples",
-      title: "Everything has its season",
-      subtitle: "Items sold per month in one corner shop",
-      source: "Source: sample data (fictional)",
-    },
-  },
-  {
-    id: "meetings",
-    name: "Meetings and decisions",
-    blurb: "Scatter with a trend line and its equation",
-    text: `Meeting\tMinutes\tDecisions
-Stand-up\t10\t9
-Coffee queue\t15\t8
-Budget\t30\t7
-Design review\t40\t7
-Name of the boat\t45\t4
-Hiring\t50\t6
-Office plants\t60\t4
-Strategy\t75\t3
-Quarterly\t90\t3
-Away day\t110\t1
-Biscuit policy\t120\t2`,
-    spec: {
-      type: "scatter",
-      x: 1,
-      series: [2],
-      label: 0,
-      trend: "linear",
-      title: "Longer meetings decide less",
-      subtitle: "Length of a meeting in minutes against decisions made",
-      source: "Source: sample data (fictional)",
-    },
-  },
-  {
-    id: "drinks",
-    name: "Drinks through the day",
-    blurb: "Stacked areas over the hours",
-    text: `Hour\tCoffee\tTea\tLemonade
-7\t62\t18\t0
-8\t118\t31\t1
-9\t104\t44\t3
-10\t81\t52\t6
-11\t60\t38\t14
-12\t42\t26\t37
-13\t49\t24\t58
-14\t38\t33\t74
-15\t31\t61\t81
-16\t22\t72\t66
-17\t12\t48\t43
-18\t6\t21\t29`,
-    spec: {
-      type: "area",
-      stack: "stacked",
-      title: "Coffee opens the day, lemonade carries the afternoon",
-      subtitle: "Cups and glasses sold per hour, harbour café",
       source: "Source: sample data (fictional)",
     },
   },
@@ -359,17 +217,16 @@ Ost;742.905,80 €;861.330,40 €`,
 /** Builds a ready-to-edit chart from a sample. */
 export function sampleDoc(sample: Sample): ChartDoc {
   const data = importGrid(parseDelimited(sample.text));
-  const ds = buildDataset(data);
+  const mapping = suggestMapping(buildDataset(data));
   data.seeded = data.cells.map((row) => row.map((v) => /^[^\d$]/u.test(v) && !/^S\d+$/.test(v)));
-  const spec: ChartSpec = {
-    ...defaultSpec(),
-    ...suggestMapping(ds),
-    ...sample.spec,
-    seeded: Object.fromEntries(SEEDED_FIELDS.map((field) => [field, !!sample.spec[field]])),
-    annotations: (sample.spec.annotations ?? []).map((a) => ({ ...a, seeded: true })),
+  return {
+    id: uid(), name: sample.name, seededName: true, updatedAt: Date.now(), data,
+    spec: {
+      ...defaultSpec(), ...mapping, ...sample.spec,
+      seeded: { title: true, subtitle: true, source: true },
+      annotations: (sample.spec.annotations ?? []).map((a) => ({ ...a, seeded: true })),
+    },
   };
-  if (spec.title) spec.checked = factsOf(spec.title, spec, ds, findStories(ds, spec));
-  return { id: uid(), name: sample.name, seededName: true, updatedAt: Date.now(), data, spec };
 }
 
 export const findSample = (id: string | null | undefined) => SAMPLES.find((s) => s.id === id);

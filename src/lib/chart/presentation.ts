@@ -1,30 +1,16 @@
 import { locale, plural, t } from "@/i18n";
-import { englishMonth } from "./calendar";
-import { MAX_COLS, MAX_ROWS, buildDataset, type Trimmed } from "./parse";
-import { CHART_TYPES, NUMERIC_X, SEEDED_FIELDS, uid, type Annotation, type ChartDoc, type ChartSpec, type DataState, type Dataset } from "./types";
+import { buildDataset } from "./parse";
+import { CHART_TYPES, uid, type Annotation, type ChartDoc, type ChartSpec, type DataState, type Dataset } from "./types";
 
-/** A number of things with the separators of the language: 5,000. */
-export const printCount = (count: number) => count.toLocaleString(locale() === "en" ? "en-GB" : locale(), { numberingSystem: "latn" });
-
-export const rowCount = (count: number) => plural(count, "{count} row", "{count} rows").replace(String(count), printCount(count));
+export const rowCount = (count: number) => plural(count, "{count} row", "{count} rows");
 export const columnCount = (count: number) => plural(count, "{count} column", "{count} columns");
-
-/** How many rows a table has under its header. */
-export const dataRows = (data: DataState) => rowCount(Math.max(0, data.cells.length - (data.hasHeader ? 1 : 0)));
-
-/** What did not fit into the table, or nothing. */
-export function leftOut({ total, wide }: Trimmed): string | undefined {
-  if (total > MAX_ROWS + 1) return t("Only the first {kept} are used. The table has {total}.", { kept: rowCount(MAX_ROWS), total: rowCount(total - 1) });
-  if (wide > MAX_COLS) return t("Only the first {kept} are used. The table has {total}.", { kept: columnCount(MAX_COLS), total: columnCount(wide) });
-  return undefined;
-}
 
 /** A complete chart name for chart descriptions and the saved list.
  * A spreadsheet column and a vertical bar use different words in many languages. */
 export function chartTypeName(type: ChartSpec["type"]): string {
   const label = CHART_TYPES.find((item) => item.id === type)?.label;
   if (!label) return t("Chart");
-  return t(["histogram", "heatmap", "multiples"].includes(type) ? label : `${label} chart`);
+  return t(type === "histogram" || type === "heatmap" ? label : `${label} chart`);
 }
 
 export function formatList(items: string[]): string {
@@ -47,6 +33,7 @@ export function duplicateDoc(doc: ChartDoc): ChartDoc {
 }
 
 const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 // Canonical labels from older saved examples. Only used for untouched sample text.
 const sampleAliases: Record<string, string> = {
   "Search ads convert best for the money": "Search ads brought in the most sign-ups",
@@ -59,12 +46,10 @@ export function sampleText(value: string, lang: string): string {
   if (lang === "en") return sampleAliases[value] ?? value;
   const day = days.indexOf(value);
   if (day >= 0) return new Date(Date.UTC(2025, 0, 6 + day)).toLocaleDateString(lang, { weekday: "long", timeZone: "UTC" });
-  // "Mar", "Mar 2025" and "March 2024".
-  const date = /^([A-Z][a-z]+)(?: (\d{4}))?$/.exec(value);
-  const month = date ? englishMonth(date[1]) : -1;
-  if (date && month >= 0) {
-    return new Date(Date.UTC(Number(date[2] ?? 2025), month, 1)).toLocaleDateString(lang, {
-      month: date[1].length > 3 ? "long" : "short", year: date[2] ? "numeric" : undefined, numberingSystem: "latn", timeZone: "UTC",
+  const month = months.indexOf(value.slice(0, 3));
+  if (month >= 0 && /^(?:[A-Za-z]{3})(?: 2025)?$/.test(value)) {
+    return new Date(Date.UTC(2025, month, 1)).toLocaleDateString(lang, {
+      month: "short", year: value.length > 3 ? "numeric" : undefined, timeZone: "UTC",
     });
   }
   const quarter = /^Q([1-4]) (\d{4})$/.exec(value);
@@ -86,12 +71,11 @@ export function annotationLabel(a: Annotation): string {
 }
 
 export function presentSpec(spec: ChartSpec, ds: Dataset, lang = locale()): ChartSpec {
-  const numeric = NUMERIC_X.includes(spec.type) && !(spec.x !== null && ds.columns[spec.x]?.type === "text" && spec.type !== "histogram");
+  const numeric = ["scatter", "bubble", "histogram"].includes(spec.type);
   const col = ds.columns[(numeric ? spec.label : spec.x) ?? -1];
   const category = (s: string) => col?.raw[col.keys?.indexOf(s) ?? -1] ?? s;
   return {
     ...spec,
-    focus: spec.focus && { ...spec.focus, keys: spec.focus.keys.map(category) },
     title: spec.seeded?.title ? sampleText(spec.title, lang) : spec.title,
     subtitle: spec.seeded?.subtitle ? sampleText(spec.subtitle, lang) : spec.subtitle,
     source: spec.seeded?.source ? sampleText(spec.source, lang) : spec.source,
@@ -99,7 +83,6 @@ export function presentSpec(spec: ChartSpec, ds: Dataset, lang = locale()): Char
       const label = annotationLabel(a);
       if (a.kind === "note") return { ...a, text: label };
       if (a.kind === "point") return { ...a, label, category: category(a.category) };
-      if (a.kind === "mean") return { ...a, label, from: category(a.from), to: category(a.to) };
       if (a.kind === "line") return { ...a, label, value: a.axis === "x" && !numeric ? category(a.value) : a.value };
       if (a.axis === "x" && !numeric) return { ...a, label, from: category(a.from), to: category(a.to) };
       return { ...a, label };
@@ -111,7 +94,7 @@ export function editSpec(spec: ChartSpec, patch: Partial<ChartSpec>): ChartSpec 
   const next = { ...spec, ...patch };
   if (spec.seeded) {
     next.seeded = { ...spec.seeded };
-    for (const field of SEEDED_FIELDS) {
+    for (const field of ["title", "subtitle", "source"] as const) {
       if (field in patch) delete next.seeded[field];
     }
   }
