@@ -136,7 +136,10 @@ export function writeCells(data: DataState, row: number, col: number, block: str
   return { ...data, cells, seeded };
 }
 
-/** Starts over with another table. The look of the chart stays; everything that belonged to the old numbers goes. */
+/**
+ * Starts over with another table. The look of the chart stays, and so do words that somebody wrote.
+ * Everything that belonged to the old numbers goes, and everything that came with a sample.
+ */
 export function replaceData(doc: ChartDoc, rows: string[][], name?: string): ChartDoc {
   const data = importGrid(rows);
   const parsed = buildDataset(data);
@@ -144,20 +147,25 @@ export function replaceData(doc: ChartDoc, rows: string[][], name?: string): Cha
   const { spec } = doc;
   // Charts made from 1.234,5 data print their numbers the same way.
   const separators = parsed.decimal === "comma" ? "1.234,5" : spec.number.separators === "1.234,5" ? "1,234.5" : spec.number.separators;
-  const stale = !!spec.seeded?.title;
-  const fresh = stale || !!spec.story || !spec.title.trim();
+  const base = defaultSpec();
+  const lent = spec.seeded ?? {};
+  const fresh = lent.title || !!spec.story || !spec.title.trim();
   return {
     ...doc,
-    name: name ?? (stale ? "Untitled chart" : doc.name),
-    seededName: name === undefined && (stale || doc.seededName),
-    copies: name !== undefined || stale ? undefined : doc.copies,
+    name: name ?? (doc.seededName ? "Untitled chart" : doc.name),
+    seededName: name === undefined && doc.seededName,
+    copies: name === undefined && !doc.seededName ? doc.copies : undefined,
     data,
     spec: {
       ...spec,
       ...mapping,
-      ...(stale ? { title: "", subtitle: "", source: "", alt: "", seeded: undefined, palette: "desk" } : {}),
       ...(fresh ? { story: AUTO_STORY, title: "" } : {}),
-      number: { ...(stale ? defaultSpec().number : spec.number), separators },
+      subtitle: lent.subtitle ? "" : spec.subtitle,
+      source: lent.source ? "" : spec.source,
+      palette: lent.palette ? base.palette : spec.palette,
+      seeded: undefined,
+      alt: "",
+      number: { ...(lent.number ? base.number : spec.number), separators },
       colors: {},
       focus: null,
       annotations: [],

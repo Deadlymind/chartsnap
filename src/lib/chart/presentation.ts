@@ -1,6 +1,6 @@
 import { locale, plural, t } from "@/i18n";
 import { MAX_COLS, MAX_ROWS, buildDataset, type Trimmed } from "./parse";
-import { CHART_TYPES, NUMERIC_X, uid, type Annotation, type ChartDoc, type ChartSpec, type DataState, type Dataset } from "./types";
+import { CHART_TYPES, NUMERIC_X, SEEDED_FIELDS, uid, type Annotation, type ChartDoc, type ChartSpec, type DataState, type Dataset } from "./types";
 
 export const rowCount = (count: number) => plural(count, "{count} row", "{count} rows");
 export const columnCount = (count: number) => plural(count, "{count} column", "{count} columns");
@@ -103,7 +103,7 @@ export function editSpec(spec: ChartSpec, patch: Partial<ChartSpec>): ChartSpec 
   const next = { ...spec, ...patch };
   if (spec.seeded) {
     next.seeded = { ...spec.seeded };
-    for (const field of ["title", "subtitle", "source"] as const) {
+    for (const field of SEEDED_FIELDS) {
       if (field in patch) delete next.seeded[field];
     }
   }

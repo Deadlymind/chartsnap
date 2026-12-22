@@ -6,6 +6,7 @@ import { transposeDoc, widthOf } from "@/lib/chart/document";
 import { MAX_COLS } from "@/lib/chart/parse";
 import { columnCount, rowCount } from "@/lib/chart/presentation";
 import { emptyData, type DataState } from "@/lib/chart/types";
+import { useSize } from "../chart/useSize";
 import { Check, Select } from "../ui/fields";
 import { Menu } from "../ui/Menu";
 import { Grid } from "./Grid";
@@ -13,12 +14,12 @@ import { SortFilter } from "./SortFilter";
 import { useWork } from "./work";
 
 /** Limits for the height of the sheet, in pixels. */
-export const SHEET = { least: 120, most: 640, usual: 250 };
+const LEAST = 130;
+const MOST = 640;
 
 interface Props {
   open: boolean;
   onOpen: (open: boolean) => void;
-  height: number;
   onHeight: (height: number) => void;
   onFile: () => void;
   onPaste: () => void;
@@ -28,12 +29,13 @@ interface Props {
   lit: { row: number } | null;
 }
 
-const fit = (height: number) => Math.round(Math.min(SHEET.most, Math.max(SHEET.least, height)));
+const fit = (height: number) => Math.round(Math.min(MOST, Math.max(LEAST, height)));
 
 /** The numbers under the chart, as a sheet that can be pulled up and down by its black rule. */
-export function DataSheet({ open, onOpen, height, onHeight, onFile, onPaste, book, onWorksheet, lit }: Props) {
+export function DataSheet({ open, onOpen, onHeight, onFile, onPaste, book, onWorksheet, lit }: Props) {
   const { doc, ds, edit } = useWork();
   const { data } = doc;
+  const [frame, { height }] = useSize<HTMLElement>({ width: 700, height: 250 });
   const start = useRef<{ y: number; height: number } | null>(null);
   const change = (patch: Partial<DataState>) => edit((now) => ({ ...now, data: { ...now.data, ...patch } }));
   const width = widthOf(data);
@@ -50,15 +52,15 @@ export function DataSheet({ open, onOpen, height, onHeight, onFile, onPaste, boo
   };
 
   return (
-    <section className="data" aria-label="Data" data-open={open || undefined}>
+    <section ref={frame} className="data" aria-label="Data" data-open={open || undefined}>
       <div
         className="data-rule"
         role="separator"
         aria-orientation="horizontal"
         aria-label="Height of the table"
-        aria-valuemin={SHEET.least}
-        aria-valuemax={SHEET.most}
-        aria-valuenow={height}
+        aria-valuemin={LEAST}
+        aria-valuemax={MOST}
+        aria-valuenow={fit(height)}
         tabIndex={open ? 0 : -1}
         onKeyDown={nudge}
         onPointerDown={(event) => {
@@ -77,20 +79,17 @@ export function DataSheet({ open, onOpen, height, onHeight, onFile, onPaste, boo
         <button type="button" className="btn small" onClick={onPaste}>
           Paste data
         </button>
-        <button type="button" className="btn small" onClick={onFile}>
+        <button type="button" className="btn small data-file" onClick={onFile}>
           Open file
         </button>
         {book ? (
-          <label className="worksheet">
-            <span className="sr">Worksheet</span>
-            <select className="select" value={book.at} onChange={(event) => onWorksheet(Number(event.currentTarget.value))}>
-              {book.names.map((name, i) => (
-                <option key={i} value={i} translate="no">
-                  {name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <select className="select worksheet" aria-label="Worksheet" value={book.at} onChange={(event) => onWorksheet(Number(event.currentTarget.value))}>
+            {book.names.map((name, i) => (
+              <option key={i} value={i} translate="no">
+                {name}
+              </option>
+            ))}
+          </select>
         ) : null}
         <Menu className="btn small" menuClass="wide" face={<>Sort and filter {used > 0 ? <b translate="no">{used}</b> : null} <ChevronDown size={16} strokeWidth={2} aria-hidden="true" /></>}>
           <SortFilter />

@@ -116,6 +116,15 @@ export function findOutliers(values: number[], limit = 3.5): { index: number; sc
     .sort((a, b) => Math.abs(b.score) - Math.abs(a.score));
 }
 
+/** Years, or numbers that go on in even steps: a scale to walk along, and not a second measurement. */
+export function isScale(values: (number | null)[]): boolean {
+  const known = values.filter((v): v is number => v !== null);
+  if (known.length > 0 && known.every((v) => Number.isInteger(v) && v >= 1800 && v <= 2200)) return true;
+  if (known.length < 4) return false;
+  const step = known[1] - known[0];
+  return step !== 0 && known.every((v, i) => i === 0 || Math.abs(v - known[i - 1] - step) <= Math.abs(step) * 1e-6);
+}
+
 /** The longest stretch that only goes one way. `from` and `to` are indices. */
 export function longestRun(values: number[]): { from: number; to: number; up: boolean } | null {
   let best: { from: number; to: number; up: boolean } | null = null;

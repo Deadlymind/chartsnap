@@ -6,6 +6,7 @@ import { toast } from "@/kit";
 import { dropRow, insertColumn, insertRow, replaceData, widthOf, writeCells } from "@/lib/chart/document";
 import { MAX_COLS, MAX_ROWS, columnLetter, detectDelimiter, isBlank, parseDate, parseDelimited, parseNumber, trimGrid } from "@/lib/chart/parse";
 import { leftOut, rowCount } from "@/lib/chart/presentation";
+import { estimateWidth } from "@/lib/chart/svg";
 import type { DataState, Dataset } from "@/lib/chart/types";
 import { Menu } from "../ui/Menu";
 import { ColumnMenu } from "./ColumnMenu";
@@ -26,6 +27,12 @@ const useRowHeight = () =>
     () => (window.matchMedia(coarse).matches ? 44 : 31),
     () => 31,
   );
+
+/** The width of a column that shows its name and its first cells in full, within reason. `tools` is the room its buttons take. */
+function roomFor(name: string, cells: string[][], col: number, tools: number): number {
+  const widest = cells.slice(0, 80).reduce((most, line) => Math.max(most, estimateWidth(line[col] ?? "", 15)), 0);
+  return Math.round(Math.min(260, Math.max(104, estimateWidth(name, 15, 700) + 24 + tools, widest + 26)));
+}
 
 type Write = (row: number, col: number, value: string) => void;
 type Keys = (event: KeyboardEvent<HTMLInputElement>, row: number, col: number) => void;
@@ -100,6 +107,8 @@ export function Grid({ lit }: { lit: { row: number } | null }) {
   );
   const kept = useMemo(() => (doc.data.filters.length > 0 ? new Set(ds.at) : null), [ds, doc.data.filters]);
   const colours = new Map(scene.series.map((series) => [series.col, series.color]));
+  const names = [...kinds].map((_, col) => ds.columns[col]?.name ?? columnLetter(col));
+  const widths = names.map((name, col) => roomFor(name, data.cells, col, (height > 31 ? 40 : 28) + (colours.has(col) ? 17 : 0)));
 
   const look = useCallback(() => {
     const box = scroller.current;
@@ -253,11 +262,11 @@ export function Grid({ lit }: { lit: { row: number } | null }) {
         if (at) setHeld(Number(at.split(":")[0]));
       }}
     >
-      <table style={{ minWidth: 52 + width * 118 }}>
+      <table style={{ minWidth: widths.reduce((sum, wide) => sum + wide, 96) }}>
         <colgroup>
           <col style={{ width: 52 }} />
-          {[...kinds].map((kind, col) => (
-            <col key={col} style={{ width: kind === "t" && col === 0 ? 180 : 134 }} />
+          {widths.map((wide, col) => (
+            <col key={col} style={{ width: wide }} />
           ))}
           <col />
         </colgroup>
@@ -265,7 +274,7 @@ export function Grid({ lit }: { lit: { row: number } | null }) {
           <tr>
             <td />
             {[...kinds].map((kind, col) => {
-              const name = ds.columns[col]?.name ?? columnLetter(col);
+              const name = names[col];
               const colour = colours.get(col);
               return (
                 <th key={col} scope="col" data-kind={kind === "n" ? "n" : undefined} data-x={spec.x === col || undefined}>

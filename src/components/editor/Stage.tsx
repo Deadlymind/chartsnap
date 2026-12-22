@@ -188,7 +188,7 @@ export function Stage({ writing, onWriting, onRow, onNote, onPaste, onFile, onSa
                 ))}
               </ul>
             ) : null}
-            <div className="stage-tools">
+            <div className="stage-tools" data-custom={spec.sizePreset === "custom" || undefined}>
               <Select
                 label="Size"
                 value={spec.sizePreset}

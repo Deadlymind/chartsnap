@@ -5,6 +5,7 @@ import { t } from "@/i18n";
 import { toast, useCommands, useDraft, useHistory, useIntake } from "@/kit";
 import { AUTO_STORY, blankDoc, datasetOf, healSpec, replaceData } from "@/lib/chart/document";
 import { draw, readSpec } from "@/lib/chart/draw";
+import { asKind, isKind } from "@/lib/chart/examples";
 import { ACCEPT, type LoadedSheet } from "@/lib/chart/files";
 import { pickStory } from "@/lib/chart/findings";
 import { MAX_ROWS, parseDelimited, trimGrid } from "@/lib/chart/parse";
@@ -16,7 +17,7 @@ import { uid, type ChartDoc, type ChartSpec } from "@/lib/chart/types";
 import { DRAFT } from "@/lib/site";
 import { useLocale } from "@/use-locale";
 import { useMeasure } from "../chart/measure";
-import { DataSheet, SHEET } from "./DataSheet";
+import { DataSheet } from "./DataSheet";
 import { EmbedDialog } from "./dialogs/Embed";
 import { PasteDialog } from "./dialogs/Paste";
 import { SamplesDialog } from "./dialogs/Samples";
@@ -56,7 +57,8 @@ export function Editor() {
   const [sheet, setSheet] = useState<Sheet>(null);
   const [panel, setPanel] = useState<Panel>("headline");
   const [part, setPart] = useState<Part>("headline");
-  const [table, setTable] = useState({ open: true, height: SHEET.usual });
+  /** Without a height of its own the table takes a share of the window. */
+  const [table, setTable] = useState<{ open: boolean; height?: number }>({ open: true });
   const [writing, setWriting] = useState(false);
   const [lit, setLit] = useState<{ row: number } | null>(null);
   const [note, setNote] = useState<{ id: string } | null>(null);
@@ -156,11 +158,13 @@ export function Editor() {
   useEffect(() => {
     const address = new URL(window.location.href);
     const sample = findSample(address.searchParams.get("sample"));
+    const kind = address.searchParams.get("kind");
     if (address.searchParams.has("sample")) {
       address.searchParams.delete("sample");
+      address.searchParams.delete("kind");
       window.history.replaceState(window.history.state, "", address);
     }
-    const first = sample ? sampleDoc(sample) : (takeHandover() ?? takeOldDraft());
+    const first = sample ? (isKind(kind) ? asKind(sampleDoc(sample), kind) : sampleDoc(sample)) : (takeHandover() ?? takeOldDraft());
     if (!first) return;
     if (sample) untouched.add(first);
     brought.current = true;
@@ -246,7 +250,7 @@ export function Editor() {
 
   return (
     <WorkContext value={work}>
-      <main id="main" className="workspace" data-part={part} data-table={table.open ? "open" : "closed"} style={{ "--table": `${table.height}px` } as CSSProperties}>
+      <main id="main" className="workspace" data-part={part} data-table={table.open ? "open" : "closed"} style={table.height ? ({ "--table": `${table.height}px` } as CSSProperties) : undefined}>
         <h1 className="sr">ChartSnap chart maker</h1>
         <WorkBar actions={actions} out={out} state={safe ? "Saved in this browser" : draft.refused ? "This browser keeps no unfinished charts" : "Not saved yet"} savedCount={saved.length} />
         <KindRail />
@@ -265,7 +269,6 @@ export function Editor() {
         <DataSheet
           open={table.open}
           onOpen={(isOpen) => setTable((now) => ({ ...now, open: isOpen }))}
-          height={table.height}
           onHeight={(height) => setTable((now) => ({ ...now, height }))}
           onFile={pick}
           onPaste={actions.paste}

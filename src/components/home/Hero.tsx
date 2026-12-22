@@ -75,6 +75,7 @@ export function Hero() {
 
   const others = found.filter((f) => f.title !== headline).slice(0, 3);
   const [months, sales] = ds.columns;
+  const texts = doc.data.cells.slice(1).map((line) => line[1]);
   return (
     <section className="hero" aria-labelledby="lead">
       <div className="banner">
@@ -90,108 +91,113 @@ export function Hero() {
       </div>
 
       <div className="desk">
-        <div className="copy">
-          <table className="ledger">
-            <thead>
-              <tr>
-                <th scope="col" translate="no">
-                  {months.name}
-                </th>
-                <th scope="col" translate="no">
-                  {sales.name}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {months.raw.map((month, row) => {
-                const text = doc.data.cells[row + 1][1];
-                return (
-                  <tr key={row}>
-                    <th scope="row" translate="no">
-                      {month}
-                    </th>
-                    <td>
-                      <input
-                        inputMode="decimal"
-                        autoComplete="off"
-                        value={text}
-                        aria-label={`${sales.name}, ${month}`}
-                        aria-invalid={sales.num[row] === null && text.trim() !== "" ? true : undefined}
-                        onFocus={(event) => {
-                          event.currentTarget.select();
-                          setNear(row);
-                        }}
-                        onBlur={() => setNear(null)}
-                        onChange={(event) => setValue(row, event.currentTarget.value)}
-                        onKeyDown={(event) => nudge(event, row)}
-                      />
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          <p className="hint">
-            {changed ? (
-              <button type="button" className="link" onClick={reset}>
-                Put the numbers back
-              </button>
-            ) : (
-              "Change a number, or pull a bar."
-            )}
-          </p>
-        </div>
-
-        <div className="picture" ref={frame}>
-          <ChartView scene={scene} font="franklin" motion={held === null ? 260 : 0}>
-            {type === "donut" ? null : (
-              <Grips
-                scene={scene}
-                near={near}
-                onStart={(row) => {
-                  setHeld(scene.axis?.max ?? top);
-                  setNear(row);
-                }}
-                onPull={(row, value) => setValue(row, String(value))}
-                onEnd={() => {
-                  setHeld(null);
-                  setNear(null);
-                }}
-              />
-            )}
-          </ChartView>
-        </div>
-
-        <div className="turns">
-          <fieldset className="kinds">
-            <legend className="sr">Kind of chart</legend>
-            {KINDS.map((kind, i) => (
-              <label key={kind}>
-                <input type="radio" name="kind" value={kind} checked={type === kind} onChange={() => setType(kind)} />
-                <span className="thumb" dangerouslySetInnerHTML={thumbs[i]} />
-                <span translate="no">{t(CHART_TYPES.find((item) => item.id === kind)?.label ?? kind)}</span>
-              </label>
-            ))}
-          </fieldset>
-          <Link href="/editor/" className="btn" onClick={() => handOver(doc)}>
-            Open this in the editor
-          </Link>
-          <p className="fit" translate="no">
-            {fits.find((fit) => fit.type === type)?.reason}
-          </p>
-        </div>
-
-        <div className="also">
-          <h2>Other headlines in the same numbers</h2>
-          <ul>
-            {others.map((f) => (
-              <li key={f.id}>
-                <button type="button" className="link" translate="no" onClick={() => tell(f === found[0] ? "auto" : f.id)}>
-                  {f.title}
+        <div className="column">
+          <div className="copy">
+            <table className="ledger">
+              <thead>
+                <tr>
+                  <th scope="col" translate="no">
+                    {months.name}
+                  </th>
+                  <th scope="col" translate="no">
+                    {sales.name}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {months.raw.map((month, row) => {
+                  const text = doc.data.cells[row + 1][1];
+                  return (
+                    <tr key={row}>
+                      <th scope="row" translate="no">
+                        {month}
+                      </th>
+                      <td>
+                        <input
+                          inputMode="decimal"
+                          autoComplete="off"
+                          value={text}
+                          aria-label={`${sales.name}, ${month}`}
+                          aria-invalid={sales.num[row] === null && text.trim() !== "" ? true : undefined}
+                          onFocus={(event) => {
+                            event.currentTarget.select();
+                            setNear(row);
+                          }}
+                          onBlur={() => setNear(null)}
+                          onChange={(event) => setValue(row, event.currentTarget.value)}
+                          onKeyDown={(event) => nudge(event, row)}
+                        />
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            <p className="hint">
+              {changed ? (
+                <button type="button" className="link" onClick={reset}>
+                  Put the numbers back
                 </button>
-              </li>
-            ))}
-          </ul>
+              ) : (
+                "Change a number, or pull a bar."
+              )}
+            </p>
+          </div>
+
+          <div className="also">
+            <h2>Other headlines in the same numbers</h2>
+            <ul>
+              {others.map((f) => (
+                <li key={f.id}>
+                  <button type="button" className="link" translate="no" onClick={() => tell(f === found[0] ? "auto" : f.id)}>
+                    {f.title}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+
+        <div className="column">
+          <div className="picture" ref={frame}>
+            <ChartView scene={scene} font="franklin" motion={held === null ? 260 : 0} moves={[doc, top]}>
+              {type === "donut" ? null : (
+                <Grips
+                  scene={scene}
+                  texts={texts}
+                  near={near}
+                  onStart={(row) => {
+                    setHeld(scene.axis?.max ?? top);
+                    setNear(row);
+                  }}
+                  onPull={(row, value) => setValue(row, String(value))}
+                  onEnd={() => {
+                    setHeld(null);
+                    setNear(null);
+                  }}
+                />
+              )}
+            </ChartView>
+          </div>
+
+          <div className="turns">
+            <fieldset className="kinds">
+              <legend className="sr">Kind of chart</legend>
+              {KINDS.map((kind, i) => (
+                <label key={kind}>
+                  <input type="radio" name="kind" value={kind} checked={type === kind} onChange={() => setType(kind)} />
+                  <span className="thumb" dangerouslySetInnerHTML={thumbs[i]} />
+                  <span translate="no">{t(CHART_TYPES.find((item) => item.id === kind)?.label ?? kind)}</span>
+                </label>
+              ))}
+            </fieldset>
+            <Link href="/editor/" className="btn" onClick={() => handOver(doc)}>
+              Open this in the editor
+            </Link>
+            <p className="fit" translate="no">
+              {fits.find((fit) => fit.type === type)?.reason}
+            </p>
+          </div>
         </div>
       </div>
       <p className="sr" role="status" translate="no">

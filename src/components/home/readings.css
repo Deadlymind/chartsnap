@@ -1,0 +1,104 @@
+/* What was written on the left, what became of it on the right, in the weight of a headline. */
+.readings {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  align-items: start;
+  gap: 28px clamp(32px, 6vw, 96px);
+  padding: 0 var(--margin) clamp(56px, 8vw, 120px);
+}
+
+.readings > div {
+  position: sticky;
+  inset-block-start: 32px;
+}
+
+.readings h2 {
+  font-size: clamp(2.1rem, 4.3vw, 4.1rem);
+  line-height: 0.98;
+  letter-spacing: -0.032em;
+}
+
+.readings > div p {
+  max-width: 46ch;
+  margin-block-start: 20px;
+}
+
+.readings table {
+  width: 100%;
+  border-top: 7px solid var(--ink);
+  table-layout: fixed;
+}
+
+.readings thead th {
+  padding-block: 9px;
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-align: start;
+}
+
+.readings :is(tbody th, td) {
+  padding-block: 13px;
+  border-top: 1px solid var(--rule);
+  text-align: start;
+  vertical-align: baseline;
+}
+
+.readings :is(th, td):first-child {
+  width: 41%;
+  padding-inline-end: 20px;
+}
+
+.readings tbody th {
+  font-size: clamp(1.25rem, 2vw, 1.75rem);
+  font-weight: 400;
+  line-height: 1.2;
+}
+
+.readings :is(strong, output) {
+  display: block;
+  font-size: clamp(1.25rem, 2vw, 1.75rem);
+  font-weight: 900;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.readings :is([data-kind="gap"], [data-kind="name"]) {
+  color: var(--ink-2);
+}
+
+.readings td p {
+  margin-block-start: 3px;
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
+
+.readings input {
+  width: 100%;
+  min-height: 48px;
+  margin-inline-start: -12px;
+  padding: 4px 11px;
+  border: 1.5px solid var(--edge);
+  border-radius: 2px;
+  background: var(--paper);
+}
+
+.readings input:focus-visible {
+  outline-offset: 0;
+}
+
+@media (max-width: 860px) {
+  .readings {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .readings > div {
+    position: static;
+  }
+
+  .readings input {
+    margin-inline-start: 0;
+  }
+}

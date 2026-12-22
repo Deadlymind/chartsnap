@@ -1,6 +1,6 @@
 import { buildDataset, importGrid, parseDelimited, suggestMapping } from "./parse";
 import { AUTO_STORY } from "./document";
-import { defaultSpec, uid, type ChartDoc, type ChartSpec } from "./types";
+import { SEEDED_FIELDS, defaultSpec, uid, type ChartDoc, type ChartSpec } from "./types";
 
 export interface Sample {
   id: string;
@@ -364,7 +364,7 @@ export function sampleDoc(sample: Sample): ChartDoc {
     id: uid(), name: sample.name, seededName: true, updatedAt: Date.now(), data,
     spec: {
       ...defaultSpec(), ...mapping, ...sample.spec,
-      seeded: { title: !!sample.spec.title, subtitle: true, source: true },
+      seeded: Object.fromEntries(SEEDED_FIELDS.map((field) => [field, !!sample.spec[field]])),
       annotations: (sample.spec.annotations ?? []).map((a) => ({ ...a, seeded: true })),
     },
   };

@@ -162,45 +162,77 @@
   font-size: 0.875rem;
 }
 
-.index {
-  display: grid;
-  grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
-  gap: 24px 48px;
+/* The small ads at the back of the paper. */
+.ads {
   margin-block-start: clamp(56px, 7vw, 96px);
 }
 
-.index h2 {
-  font-size: clamp(1.75rem, 3.2vw, 3rem);
+.ads h2 {
+  padding-block: 14px 18px;
+  border-top: 3px solid var(--ink);
+  font-size: clamp(1.6rem, 2.7vw, 2.5rem);
+  letter-spacing: -0.025em;
 }
 
-.index dl {
-  columns: 2;
-  column-gap: 40px;
+.ads ul {
+  columns: 4 250px;
+  column-gap: 36px;
+  column-rule: 1px solid var(--rule);
 }
 
-.index dl div {
+.ads li {
+  position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 9.5rem) minmax(0, 1fr);
-  gap: 2px 12px;
+  grid-template-columns: 52px minmax(0, 1fr);
+  gap: 3px 14px;
   break-inside: avoid;
-  padding-block: 10px;
+  padding-block: 13px 14px;
   border-top: 1px solid var(--rule);
 }
 
-.index dt {
-  font-weight: 800;
+.ads .thumb {
+  --paper: var(--ground);
+  grid-row: span 2;
+  height: 34px;
+  margin-block-start: 3px;
+  direction: ltr;
 }
 
-.index dd {
-  color: var(--ink-2);
+.ads h3 {
+  font-size: 1.125rem;
+  line-height: 1.2;
+}
+
+.ads p {
   font-size: 0.9375rem;
-  line-height: 1.45;
+  line-height: 1.4;
 }
 
-@media (max-width: 1100px) {
-  .index dl {
-    columns: 1;
-  }
+.ads a {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* The whole ad opens its chart. */
+.ads a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.ads a:focus-visible {
+  outline: 0;
+}
+
+.ads li:has(a:focus-visible) {
+  outline: 3px solid var(--blue);
+}
+
+.ads li:hover a {
+  color: var(--blue);
+  text-decoration: underline;
+  text-decoration-thickness: 0.09em;
+  text-underline-offset: 0.16em;
 }
 
 @media (max-width: 820px) {
@@ -226,11 +258,8 @@
     min-height: min(var(--h), 340px);
   }
 
-  .press article[data-story="shop"] .plate {
-    min-height: 460px;
-  }
-
-  .index {
-    grid-template-columns: minmax(0, 1fr);
+  /* On a phone seven of the ten will do. The other kinds follow in the small ads. */
+  .press article:is([data-story="shop"], [data-story="drinks"], [data-story="survey"]) {
+    display: none;
   }
 }

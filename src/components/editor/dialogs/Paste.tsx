@@ -27,7 +27,7 @@ function Sheet({ onClose, onUse }: Omit<Props, "open">) {
     >
       <textarea
         className="area paste"
-        autoFocus
+        data-first=""
         dir="auto"
         spellCheck={false}
         aria-label="Data to paste"

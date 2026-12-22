@@ -10,7 +10,7 @@ import { annotate } from "./annotate";
 import { drawNames, gutter, onLines, planNames, scaleFor, valueAxis, valueScale } from "./axis";
 import { addHit, fmtFull, fmtTick, fmtTyped, inFocus, label, layer, sharedUnit, tickLabels, toneOf, NO_UNIT, type Ctx, type Prepared } from "./context";
 import { emptyState, frame, legendAt } from "./frame";
-import { clearest, crowding, flag, take } from "./placing";
+import { clearest, covers, crowding, flag, meets, take } from "./placing";
 import { clamp, r2, type Pt, type Rect } from "./shapes";
 import { findCategory, stretchMean } from "./stack";
 
@@ -207,7 +207,13 @@ export function drawScatter(c: Ctx, P: Prepared): void {
       // On a crowded chart a missing name is better than two on top of each other.
       if (spec.labels === "auto" && !near && crowding(c, box) > 0.5) continue;
       if (spec.labels === "auto" && crowding(c, box) > (dots.length > 14 ? 0.9 : 1.3)) continue;
-      words.push(label(c, name, box.x, box.y + h / 2 + fs * 0.35, { weight, fill: near ? c.ink.ink : c.ink.ink2 }));
+      const look = { weight, fill: near ? c.ink.ink : c.ink.ink2 };
+      // A line that has to run through a name stops for it.
+      if (c.paths.some((path) => meets(box, path)) && !c.marks.some((mark) => covers(mark, box) > 0)) {
+        words.push(...flag(c, name, box, look));
+        continue;
+      }
+      words.push(label(c, name, box.x, box.y + h / 2 + fs * 0.35, look));
       take(c, name, box.x, box.y + h / 2 + fs * 0.35, { weight });
     }
   }

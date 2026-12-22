@@ -13,6 +13,7 @@ body:has(.workspace) .top {
     "bar bar bar" auto
     "kinds stage inspector" minmax(0, 1fr)
     "kinds data inspector" auto / 250px minmax(0, 1fr) 340px;
+  --table: clamp(230px, 30dvh, 380px);
   height: calc(100dvh - 52px);
   min-height: 600px;
 }
@@ -586,6 +587,7 @@ body:has(.workspace) .top {
 
 .data {
   grid-area: data;
+  container-type: inline-size;
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr);
   min-width: 0;
@@ -647,7 +649,7 @@ body:has(.workspace) .top {
   font-size: 0.875rem;
 }
 
-.worksheet .select {
+.data > header .worksheet {
   width: auto;
   max-width: 180px;
   min-height: 34px;
@@ -1007,7 +1009,7 @@ body:has(.workspace) .top {
 /* Small pictures of charts, all the same size whatever their shape. */
 .mini {
   display: block;
-  aspect-ratio: 16 / 10;
+  aspect-ratio: 16 / 9;
   background: var(--well);
   direction: ltr;
 }
@@ -1192,7 +1194,6 @@ body:has(.workspace) .top {
 }
 
 .contact .mini {
-  aspect-ratio: 16 / 9;
   margin-block-end: 8px;
   outline: 1px solid var(--rule);
 }
@@ -1234,9 +1235,55 @@ body:has(.workspace) .top {
 
 /* ------------------------------------------------------------------ narrower windows */
 
+/* What the table's header has no room for is also in the bar at the top. */
+@media (min-width: 700px) {
+  @container (max-width: 760px) {
+    .data > header p {
+      display: none;
+    }
+
+    .data-fold {
+      margin-inline-start: auto;
+    }
+  }
+
+  @container (max-width: 560px) {
+    .data-file,
+    .data > header h2 {
+      display: none;
+    }
+
+    .data > header .btn {
+      padding-inline: 9px;
+    }
+  }
+}
+
 @media (min-width: 1000px) and (max-width: 1240px) {
   .workspace {
     grid-template-columns: 208px minmax(0, 1fr) 306px;
+  }
+}
+
+@media (max-width: 1240px) {
+  .stage-tools {
+    gap: 8px 10px;
+  }
+
+  .stage-tools > .field:first-child {
+    grid-template-columns: 150px;
+  }
+
+  .stage-tools > .field:first-child label {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+}
+
+/* An upright tablet has height to spare. */
+@media (max-width: 999px) and (min-height: 860px) {
+  .workspace {
+    --table: 40dvh;
   }
 }
 
@@ -1362,25 +1409,13 @@ body:has(.workspace) .top {
   .dim,
   .edge,
   .headline-spot,
-  .stage-tools > .field:nth-of-type(2) {
+  .stage-tools > fieldset:first-of-type {
     display: none;
   }
 
-  .sides {
+  .stage-tools[data-custom] .sides {
     display: flex;
-  }
-
-  .stage-tools > .field:first-child {
-    grid-template-columns: 150px;
-  }
-
-  .stage-tools > .field:first-child label {
-    position: absolute;
-    clip-path: inset(50%);
-  }
-
-  .stage-tools > .field:last-child {
-    margin-inline-start: 0;
+    order: 1;
   }
 
   .table-view {
@@ -1483,6 +1518,11 @@ body:has(.workspace) .top {
     font-weight: 700;
     line-height: 1.1;
     overflow: hidden;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .dock button:active {
+    background: var(--well);
   }
 
   .dock button[aria-pressed="true"] {

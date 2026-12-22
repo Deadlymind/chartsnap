@@ -4,7 +4,7 @@ import { seriesColors } from "../palettes";
 import { el, truncate, type SvgNode } from "../svg";
 import { annotate } from "./annotate";
 import { addHit, fmtData, fmtFull, label, layer, type Ctx, type Prepared } from "./context";
-import { emptyState, frame, type LegendItem } from "./frame";
+import { SIDE_LEGEND, emptyState, frame, type LegendItem } from "./frame";
 import { r2 } from "./shapes";
 
 const percentText = (c: Ctx, pct: number) =>
@@ -50,8 +50,10 @@ export function drawPie(c: Ctx, P: Prepared): void {
 
   const pctTexts = pcts.map((p) => percentText(c, p));
   const lay = (labelsOn: boolean) => {
-    const pos = spec.legend === "auto" ? (labelsOn ? "none" : c.W > c.H * 1.15 ? "right" : "bottom") : spec.legend;
     const items: LegendItem[] = slices.map((s, i) => ({ label: labelsOn ? s.name : `${s.name}  ${pctTexts[i]}`, color: colors[i], shape: "square", strong: !!keys?.has(s.name) }));
+    // Beside the circle only when no name has to be cut for it.
+    const fits = c.W > c.H * 1.15 && items.every((item) => c.measure(item.label, fs, item.strong ? 700 : 400) <= (c.W - c.pad * 2) * SIDE_LEGEND);
+    const pos = spec.legend === "auto" ? (labelsOn ? "none" : fits ? "right" : "bottom") : spec.legend;
     const fr = frame(c, { items, pos });
     const { plot } = fr;
     const widths = slices.map((s, i) => Math.min(c.measure(s.name, fs, 600), plot.w * 0.26) + c.measure(` ${pctTexts[i]}`, fs));

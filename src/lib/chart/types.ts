@@ -124,6 +124,9 @@ export type ChartTheme =
   /** Colours come from the page's own CSS variables. Only for charts drawn on this site. */
   | "page";
 
+export const SEEDED_FIELDS = ["title", "subtitle", "source", "palette", "number"] as const;
+export type SeededField = (typeof SEEDED_FIELDS)[number];
+
 export interface ChartSpec {
   type: ChartType;
   /** Category / x column. null uses the row number. */
@@ -173,7 +176,8 @@ export interface ChartSpec {
   story: Story | null;
   focus: Focus | null;
 
-  seeded?: Partial<Record<"title" | "subtitle" | "source", boolean>>;
+  /** What came with a sample and nobody has changed since. It is translated, and it goes when other data comes. */
+  seeded?: Partial<Record<SeededField, boolean>>;
   title: string;
   subtitle: string;
   source: string;

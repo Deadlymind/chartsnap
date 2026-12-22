@@ -19,8 +19,11 @@ export function Dialog({ open, onClose, title, intro, children, className = "" }
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog || dialog.open === open) return;
-    if (open) dialog.showModal();
-    else dialog.close();
+    if (open) {
+      dialog.showModal();
+      // The browser puts the cursor on the close button, unless the sheet says where the work starts.
+      dialog.querySelector<HTMLElement>("[data-first]")?.focus();
+    } else dialog.close();
   }, [open]);
   return (
     <dialog

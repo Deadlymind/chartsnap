@@ -2,6 +2,9 @@ import { balanceText, el, truncate, wrapText, type SvgNode } from "../svg";
 import { layer, label, startsRTL, type Ctx } from "./context";
 import type { Rect } from "./shapes";
 
+/** The widest a name may be in a legend beside the chart, as a share of the room between the margins. */
+export const SIDE_LEGEND = 0.26;
+
 export interface LegendItem {
   label: string;
   color: string;
@@ -87,7 +90,7 @@ export function frame(c: Ctx, legend: LegendRequest): Frame {
     const name = (item: LegendItem, text: string, x: number, cy: number) => label(c, text, x, cy + size * 0.35, { size, weight: item.strong ? 700 : 400, fill: item.strong ? ink.ink : ink.ink2 });
     const weigh = (item: LegendItem, text: string) => measure(text, size, item.strong ? 700 : 400);
     if (legend.pos === "right") {
-      const maxText = width * 0.26;
+      const maxText = width * SIDE_LEGEND;
       const texts = items.map((it) => truncate(it.label, maxText, size, it.strong ? 700 : 400, measure));
       const colW = Math.max(...items.map((it, i) => keyWidth(it, size) + gapIn + weigh(it, texts[i])));
       const x = right - colW;

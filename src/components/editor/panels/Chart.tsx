@@ -122,67 +122,69 @@ export function ChartPanel() {
         ) : null}
       </Group>
 
-      <Group title="Drawing">
-        {is(type, "column", "bar", "area", "combo") ? (
-          <Choice
-            label={type === "area" ? "Areas" : "Bars"}
-            value={type === "combo" && spec.stack === "percent" ? "stacked" : spec.stack}
-            options={[{ value: "none", label: type === "area" ? "Overlap" : "Grouped" }, { value: "stacked", label: "Stacked" }, ...(type === "combo" ? [] : [{ value: "percent" as const, label: "100%" }])]}
-            onChange={(stack) => set({ stack })}
-          />
-        ) : null}
-        {is(type, "column", "bar", "pie", "donut", "combo") ? (
-          <Choice
-            label="Order"
-            value={spec.sort}
-            options={[
-              { value: "none", label: "As in data" },
-              { value: "desc", label: "Largest first" },
-              { value: "asc", label: "Smallest first" },
-            ]}
-            onChange={(sort) => set({ sort })}
-          />
-        ) : null}
-        {type === "multiples" ? (
-          <>
+      {xy ? null : (
+        <Group title="Drawing">
+          {is(type, "column", "bar", "area", "combo") ? (
             <Choice
-              label="Small charts"
-              value={spec.panel}
-              options={[
-                { value: "auto", label: "Automatic" },
-                { value: "line", label: "Line" },
-                { value: "column", label: "Column" },
-              ]}
-              onChange={(panel) => set({ panel })}
+              label={type === "area" ? "Areas" : "Bars"}
+              value={type === "combo" && spec.stack === "percent" ? "stacked" : spec.stack}
+              options={[{ value: "none", label: type === "area" ? "Overlap" : "Grouped" }, { value: "stacked", label: "Stacked" }, ...(type === "combo" ? [] : [{ value: "percent" as const, label: "100%" }])]}
+              onChange={(stack) => set({ stack })}
             />
-            <Slider label="Charts in a row" hint="0 finds the best number for the size." min={0} max={8} value={spec.across} onChange={(across) => set({ across }, "across")} />
-            <Check label="One scale for all" hint="Only then can heights be compared from chart to chart." checked={spec.sameScale} onChange={(sameScale) => set({ sameScale })} />
-          </>
-        ) : null}
-        {is(type, "line", "area", "combo") ? (
-          <>
-            <Check label="Smooth lines" checked={spec.smooth} onChange={(smooth) => set({ smooth })} />
-            <Check label="Show points" checked={spec.points} onChange={(points) => set({ points })} />
-          </>
-        ) : null}
-        {is(type, "line", "area") && x && x.type !== "text" ? (
-          <Choice
-            label="Spacing along X"
-            hint="By value leaves gaps where dates or numbers are missing."
-            value={spec.xScale}
-            options={[
-              { value: "auto", label: "By value" },
-              { value: "even", label: "Even" },
-            ]}
-            onChange={(xScale) => set({ xScale })}
-          />
-        ) : null}
-        {type === "histogram" ? <Slider label="Number of bins" hint="0 is automatic. Bin edges are rounded to tidy numbers." min={0} max={40} value={spec.bins} onChange={(bins) => set({ bins }, "bins")} /> : null}
-        {type === "waterfall" ? <Check label="Close with a bar for the total" checked={spec.closing} onChange={(closing) => set({ closing })} /> : null}
-        {type === "heatmap" ? <p className="hint">Pick a palette with one hue or two poles under Look to change the colour scale.</p> : null}
-        {is(type, "pie", "donut") ? <p className="hint">Pies work best with up to six slices. With more than nine, the smallest are grouped as Other.</p> : null}
-        {type === "slope" ? <p className="hint">Two columns are compared row by row. With more columns, the first and the last row are.</p> : null}
-      </Group>
+          ) : null}
+          {is(type, "column", "bar", "pie", "donut", "combo") ? (
+            <Choice
+              label="Order"
+              value={spec.sort}
+              options={[
+                { value: "none", label: "As in data" },
+                { value: "desc", label: "Largest first" },
+                { value: "asc", label: "Smallest first" },
+              ]}
+              onChange={(sort) => set({ sort })}
+            />
+          ) : null}
+          {type === "multiples" ? (
+            <>
+              <Choice
+                label="Small charts"
+                value={spec.panel}
+                options={[
+                  { value: "auto", label: "Automatic" },
+                  { value: "line", label: "Line" },
+                  { value: "column", label: "Column" },
+                ]}
+                onChange={(panel) => set({ panel })}
+              />
+              <Slider label="Charts in a row" hint="0 finds the best number for the size." min={0} max={8} value={spec.across} onChange={(across) => set({ across }, "across")} />
+              <Check label="One scale for all" hint="Only then can heights be compared from chart to chart." checked={spec.sameScale} onChange={(sameScale) => set({ sameScale })} />
+            </>
+          ) : null}
+          {is(type, "line", "area", "combo") ? (
+            <>
+              <Check label="Smooth lines" checked={spec.smooth} onChange={(smooth) => set({ smooth })} />
+              <Check label="Show points" checked={spec.points} onChange={(points) => set({ points })} />
+            </>
+          ) : null}
+          {is(type, "line", "area") && x && x.type !== "text" ? (
+            <Choice
+              label="Spacing along X"
+              hint="By value leaves gaps where dates or numbers are missing."
+              value={spec.xScale}
+              options={[
+                { value: "auto", label: "By value" },
+                { value: "even", label: "Even" },
+              ]}
+              onChange={(xScale) => set({ xScale })}
+            />
+          ) : null}
+          {type === "histogram" ? <Slider label="Number of bins" hint="0 is automatic. Bin edges are rounded to tidy numbers." min={0} max={40} value={spec.bins} onChange={(bins) => set({ bins }, "bins")} /> : null}
+          {type === "waterfall" ? <Check label="Close with a bar for the total" checked={spec.closing} onChange={(closing) => set({ closing })} /> : null}
+          {type === "heatmap" ? <p className="hint">Pick a palette with one hue or two poles under Look to change the colour scale.</p> : null}
+          {is(type, "pie", "donut") ? <p className="hint">Pies work best with up to six slices. With more than nine, the smallest are grouped as Other.</p> : null}
+          {type === "slope" ? <p className="hint">Two columns are compared row by row. With more columns, the first and the last row are.</p> : null}
+        </Group>
+      )}
 
       {axes ? (
         <Group title="Axes">

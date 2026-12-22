@@ -29,10 +29,13 @@ export function drawHeatmap(c: Ctx, P: Prepared): void {
   const showScale = spec.legend !== "none" && some;
   const scaleH = showScale ? fs * 2.6 : 0;
   const rowW = Math.min(P.categories.reduce((most, name) => Math.max(most, c.measure(name, fs)), 0), c.W * 0.26);
-  const headH = fs * 1.8;
   const gridX = plot.x + rowW + fs * 0.9;
   const gridW = Math.max(20, plot.x + plot.w - gridX);
   const cellW = gridW / k;
+  // Names that do not fit side by side stand upright over their columns.
+  const widest = P.series.reduce((most, s) => Math.max(most, c.measure(s.name, fs, 700)), 0);
+  const upright = widest > cellW - fs * 0.3 && cellW >= fs * 1.15;
+  const headH = upright ? Math.min(widest, plot.h * 0.34) + fs * 1.1 : fs * 1.8;
   const cellH = Math.min((plot.h - headH - scaleH) / Math.max(1, n), c.base * 5.4);
   const gridY = plot.y + headH;
   const gap = c.hair * 2;
@@ -48,7 +51,13 @@ export function drawHeatmap(c: Ctx, P: Prepared): void {
   const rings: SvgNode[] = [];
   P.series.forEach((s, j) => {
     const hot = !!c.spot && c.spot.series.includes(s.col.index);
-    axes.push(label(c, truncate(s.name, cellW - fs * 0.3, fs, hot ? 700 : 500, c.measure), gridX + cellW * (j + 0.5), plot.y + fs * 1.1, { anchor: "middle", weight: hot ? 700 : 500, fill: c.ink.ink }));
+    const weight = hot ? 700 : 500;
+    const x = gridX + cellW * (j + 0.5);
+    axes.push(
+      upright
+        ? label(c, truncate(s.name, headH - fs * 1.1, fs, weight, c.measure), x + fs * 0.35, gridY - fs * 0.6, { weight, fill: c.ink.ink, rotate: -90 })
+        : label(c, truncate(s.name, cellW - fs * 0.3, fs, weight, c.measure), x, plot.y + fs * 1.1, { anchor: "middle", weight, fill: c.ink.ink }),
+    );
   });
   const every = Math.max(1, Math.ceil((fs * 1.15) / cellH));
   for (let i = 0; i < n; i += every) {

@@ -28,7 +28,7 @@ export function FitChart({ doc, patch, start, px = 13, readable = false, motion 
   const scene = useMemo(() => draw(reading, measure, { ...size, theme: "page", textScale: textScaleFor(size.width, size.height, px) }), [reading, measure, size, px]);
   return (
     <div ref={ref} className="fit-chart">
-      <ChartView scene={scene} font="franklin" readable={readable} motion={motion} />
+      <ChartView scene={scene} font="franklin" readable={readable} motion={motion} moves={[doc, patch]} />
     </div>
   );
 }

@@ -1,7 +1,8 @@
 import { plural, t } from "@/i18n";
 import { sameThingTwice } from "./calendar";
 import { comparable, readShape } from "./shape";
-import { NUMERIC_X, type ChartSpec, type ChartType, type Dataset } from "./types";
+import { fitLine, isScale } from "./stats";
+import { NUMERIC_X, type ChartSpec, type ChartType, type Column, type Dataset } from "./types";
 
 export interface Fit {
   type: ChartType;
@@ -9,6 +10,12 @@ export interface Fit {
   score: number;
   /** One line that says why, or why not. */
   reason: string;
+}
+
+/** How closely two columns follow each other, from 0 to 1. */
+function link(a: Column, b: Column): number {
+  const both = a.num.map((v, i) => [v, b.num[i]]).filter((pair): pair is [number, number] => pair[0] !== null && pair[1] !== null);
+  return both.length < 5 ? 0 : Math.abs(fitLine(both.map(([x]) => x), both.map(([, y]) => y))?.r ?? 0);
 }
 
 /** Ranks every kind of chart for the shape of this data, with the reason for its place. */
@@ -21,7 +28,10 @@ export function rankFits(ds: Dataset, spec: ChartSpec): Fit[] {
   const { rows, ordered, timed, series, numeric, additive, negative, longest } = shape;
   const S = series.length;
   const numbered = timed || shape.x?.type === "number" || !shape.x;
+  /** Two measurements for each row. Years and even steps are no measurement but a scale to walk along. */
+  const measured = shape.x?.type === "number" && !isScale(shape.x.num);
   const N = numeric.length;
+  const M = N + (shape.x?.type === "number" ? 1 : 0);
   const alike = series.every((col) => comparable(col, series[0]));
   const units = new Set(series.map((c) => `${c.prefix}|${c.suffix}`)).size;
   const twice = S === 2 && sameThingTwice(series[0].name, series[1].name);
@@ -30,6 +40,8 @@ export function rankFits(ds: Dataset, spec: ChartSpec): Fit[] {
   const single = S === 1 ? series[0] : null;
   const gains = single ? single.num.some((v) => v !== null && v > 0) : false;
   const count = plural(S, "{count} column", "{count} columns");
+  const pair = shape.x?.type === "number" ? [shape.x, series[0]] : numeric;
+  const linked = pair.length > 1 && !!pair[1] && link(pair[0], pair[1]) >= 0.6;
 
   const table: Record<ChartType, [score: number, reason: string]> = {
     line: !ordered
@@ -38,7 +50,7 @@ export function rankFits(ds: Dataset, spec: ChartSpec): Fit[] {
         ? [20, t("A line needs at least three points.")]
         : clash
           ? [42, clash]
-          : [timed || (numbered && rows > 12) ? 92 : 84, timed ? t("Dates in a row: a line shows where things are heading.") : t("The rows follow each other, and a line shows the direction.")],
+          : [timed || (numbered && !measured && rows > 12) ? 92 : shape.x?.type === "number" && !measured ? 89 : 84, timed ? t("Dates in a row: a line shows where things are heading.") : t("The rows follow each other, and a line shows the direction.")],
     column: rows > 24
       ? [24, t("With this many rows the columns turn into a comb.")]
       : clash
@@ -79,16 +91,16 @@ export function rankFits(ds: Dataset, spec: ChartSpec): Fit[] {
         : rows > 7
           ? [18, t("More than seven slices are hard to compare.")]
           : [additive && S === 1 ? 72 : 26, t("A few parts of one whole.")],
-    scatter: N < 2
+    scatter: M < 2
       ? [28, t("With one number column it works as a dot plot.")]
       : rows < 5
         ? [18, t("Too few rows to show a pattern.")]
-        : [ordered ? 34 : alike && units === 1 && additive ? 52 : 82, t("Two numbers for each row: see whether they move together.")],
-    bubble: N < 3
+        : [measured ? 95 : ordered ? 34 : alike && units === 1 && additive ? 52 : linked ? 93 : 82, t("Two numbers for each row: see whether they move together.")],
+    bubble: M < 3
       ? [5, t("Needs three number columns.")]
       : rows < 5 || rows > 60
         ? [20, rows < 5 ? t("Too few rows to show a pattern.") : t("Too many bubbles cover each other.")]
-        : [ordered ? 26 : units > 1 ? 88 : 56, t("Three numbers for each row: place and size show them all.")],
+        : [ordered && !measured ? 26 : units > 1 ? (linked ? 94 : 88) : 56, t("Three numbers for each row: place and size show them all.")],
     histogram: rows < 20
       ? [8, t("Needs about twenty values to show a shape.")]
       : [ordered && timed ? 36 : S === 1 ? 93 : 58, t("Many single values: see where most of them fall.")],

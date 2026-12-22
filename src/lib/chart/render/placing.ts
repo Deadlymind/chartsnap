@@ -28,7 +28,7 @@ function crosses(box: Rect, p: Pt, q: Pt): boolean {
 }
 
 /** True when a line through all the points passes through the box. */
-function meets(box: Rect, pts: Pt[]): boolean {
+export function meets(box: Rect, pts: Pt[]): boolean {
   for (let i = 1; i < pts.length; i++) if (crosses(box, pts[i - 1], pts[i])) return true;
   return false;
 }

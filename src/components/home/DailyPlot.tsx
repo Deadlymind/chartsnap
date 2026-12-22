@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { CHART_TYPES, type ChartSpec } from "@/lib/chart/types";
+import { bestSample, exampleThumb } from "@/lib/chart/examples";
 import { SAMPLES, sampleDoc } from "@/lib/chart/samples";
+import { CHART_TYPES, type ChartSpec, type ChartType } from "@/lib/chart/types";
 import { FitChart } from "../chart/FitChart";
 import type { Size } from "../chart/useSize";
 import "./daily.css";
@@ -21,6 +22,24 @@ const PAGE: { id: string; start: Size; px?: number }[] = [
 
 /** The headline and the line under it are set in the page, so the chart leaves them out. */
 const BARE: Partial<ChartSpec> = { title: "", subtitle: "", source: "", rule: false, margin: 0 };
+
+/** What each kind of chart has to say for itself. */
+const ADS: Record<ChartType, string> = {
+  column: "Room for a dozen rows with short names. Always starts at zero.",
+  bar: "Takes long names and plenty of rows. Reads from the top.",
+  line: "At its best with dates. Shows where things are heading.",
+  area: "One amount over time, or several that add up.",
+  combo: "Bars for the amounts, a line for the rate. Second axis if need be.",
+  pie: "Up to six parts of one whole. No long tables, please.",
+  donut: "A pie with the total in the middle.",
+  scatter: "Two numbers for each row. Finds out if they move together.",
+  bubble: "A scatter chart that brings a third number as the size.",
+  histogram: "Twenty values or more. Shows where most of them fall.",
+  heatmap: "A full table of numbers. Colour finds the high spots.",
+  slope: "The same names, measured twice. Shows who gained and who lost.",
+  waterfall: "Gains and losses one after the other, down to the total.",
+  multiples: "Many series, one small chart each, all on one scale.",
+};
 
 export function DailyPlot() {
   return (
@@ -49,16 +68,19 @@ export function DailyPlot() {
         })}
       </div>
 
-      <div className="index">
-        <h2>Fourteen kinds, and what each is for</h2>
-        <dl>
-          {CHART_TYPES.map((type) => (
-            <div key={type.id}>
-              <dt>{type.label}</dt>
-              <dd>{type.hint}</dd>
-            </div>
+      <div className="ads">
+        <h2>Fourteen charts seek suitable numbers</h2>
+        <ul>
+          {CHART_TYPES.map(({ id, label }) => (
+            <li key={id}>
+              <span className="thumb" aria-hidden="true" dangerouslySetInnerHTML={{ __html: exampleThumb(id, 52, 34) }} />
+              <h3>
+                <Link href={`/editor/?sample=${bestSample(id).id}&kind=${id}`}>{label}</Link>
+              </h3>
+              <p>{ADS[id]}</p>
+            </li>
           ))}
-        </dl>
+        </ul>
       </div>
     </section>
   );

@@ -1,4 +1,5 @@
 import { t } from "@/i18n";
+import { isScale } from "./stats";
 import type { ChartSpec, ChartType, Column, ColumnType, DataState, Dataset, RowFilter } from "./types";
 
 export const MAX_ROWS = 5000;
@@ -517,12 +518,11 @@ export function suggestMapping(ds: Dataset): Pick<ChartSpec, "type" | "x" | "ser
   let x: number | null = firstLabel ? firstLabel.index : null;
   let series = numeric.map((c) => c.index);
   if (!firstLabel && numeric.length >= 2) {
-    // No labels at all: a year-like first column is still an x axis, otherwise it is a scatter.
+    // No labels at all: years and even steps still make an x axis, otherwise it is a scatter.
     const first = numeric[0];
-    const yearLike = first.num.every((v) => v === null || (Number.isInteger(v) && v >= 1800 && v <= 2200));
     x = first.index;
     series = numeric.slice(1).map((c) => c.index);
-    type = yearLike ? "line" : "scatter";
+    type = isScale(first.num) ? "line" : "scatter";
   } else if (firstLabel?.type === "date") type = "line";
   else if (ds.rowCount > 24 && firstLabel) type = "line";
   // Percentages next to plain amounts would hug the baseline on a shared axis, so they start unticked.

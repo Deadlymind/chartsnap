@@ -50,18 +50,19 @@
   letter-spacing: -0.008em;
 }
 
+/* The chart and its kinds on one side, the numbers and their headlines on the other. */
 .desk {
   display: grid;
-  grid-template:
-    "copy picture" auto
-    "also picture" 1fr
-    "also turns" auto / 236px minmax(0, 1fr);
+  grid-template-columns: 236px minmax(0, 1fr);
   gap: 18px clamp(20px, 2.8vw, 40px);
   padding-inline: var(--margin);
 }
 
-.copy {
-  grid-area: copy;
+.desk > .column {
+  display: grid;
+  align-content: start;
+  gap: 18px;
+  min-width: 0;
 }
 
 .ledger {
@@ -137,8 +138,7 @@
 
 .picture {
   --paper: var(--ground);
-  grid-area: picture;
-  height: clamp(320px, calc(100svh - 424px), 620px);
+  height: clamp(320px, 100svh - 424px, 620px);
 }
 
 .picture .chart {
@@ -155,7 +155,7 @@
   cursor: ew-resize;
 }
 
-/* One grip shows at rest. It steps back while another bar is under the pointer. */
+/* One handle shows at rest. It steps back while another bar is under the pointer. */
 .knob {
   opacity: 0;
   transition: opacity 0.12s;
@@ -167,12 +167,17 @@
   stroke-width: 2;
 }
 
-.knob path {
+.knob :is(path, text) {
   fill: var(--on-blue);
 }
 
-.chart:not(:has(.grip:is(:hover, [data-near]))) .grip[data-rest] .knob,
-.grip:is(:hover, [data-near]) .knob {
+.knob text {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.chart:not(:has(.grip:is(:hover, [data-near]))) .grip[data-rest] .knob:not([data-full]),
+.grip:is(:hover, [data-near]) .knob[data-full] {
   opacity: 1;
 }
 
@@ -181,7 +186,6 @@
 }
 
 .turns {
-  grid-area: turns;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -198,8 +202,9 @@
 
 .kinds {
   --paper: var(--ground);
-  display: flex;
-  flex-wrap: wrap;
+  flex: 0 1 524px;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 4px;
 }
 
@@ -208,8 +213,8 @@
   display: grid;
   justify-items: center;
   gap: 5px;
-  min-width: 84px;
-  padding: 8px 6px 7px;
+  min-width: 0;
+  padding: 8px 4px 7px;
   border: 1.5px solid transparent;
   font-size: 0.875rem;
   font-weight: 600;
@@ -250,10 +255,6 @@
 .kinds label:has(:focus-visible) {
   outline: 3px solid var(--blue);
   outline-offset: 2px;
-}
-
-.also {
-  grid-area: also;
 }
 
 .also h2 {
@@ -311,12 +312,29 @@
   }
 
   .desk {
-    grid-template: "picture" "copy" "turns" "also" / minmax(0, 1fr);
+    display: flex;
+    flex-direction: column;
     gap: 10px;
+  }
+
+  .desk > .column {
+    display: contents;
   }
 
   .picture {
     height: 300px;
+  }
+
+  .copy {
+    order: 1;
+  }
+
+  .turns {
+    order: 2;
+  }
+
+  .also {
+    order: 3;
   }
 
   /* On a phone the table lies under the chart, one cell below each bar. */
@@ -374,12 +392,7 @@
   }
 
   .kinds {
-    display: grid;
+    flex: 1 1 100%;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    width: 100%;
-  }
-
-  .kinds label {
-    min-width: 0;
   }
 }

@@ -4,7 +4,17 @@ import type { ChartSpec, Dataset } from "./types";
 
 const noWidth: Measure = () => 0;
 
-const isPart = (node: SvgNode, ...parts: string[]) => parts.includes(String(node.attrs["data-part"] ?? ""));
+/** The thinnest a dot may get, in pixels on the screen. */
+const DOT = 1.9;
+
+/** Lines and dots keep their weight on the screen, however small the picture is. */
+function stronger(node: SvgNode, scale: number): SvgNode {
+  const { attrs } = node;
+  if (attrs["data-part"] !== undefined) return { ...node, children: node.children.map((child) => stronger(child, scale)) };
+  if (attrs.fill === "none" && node.tag === "path") return { ...node, attrs: { ...attrs, "stroke-width": Number(attrs["stroke-width"] ?? 1) * 1.3, "vector-effect": "non-scaling-stroke" } };
+  if (node.tag === "circle" && attrs.fill !== "none") return { ...node, attrs: { ...attrs, r: Math.max(Number(attrs.r), DOT / scale) } };
+  return node;
+}
 
 /** A chart small enough for a button: only the marks, cut out of the full drawing. */
 export function thumbnail(ds: Dataset, spec: ChartSpec, width: number, height: number, theme: ChartSpec["theme"] = "page"): string {
@@ -32,9 +42,12 @@ export function thumbnail(ds: Dataset, spec: ChartSpec, width: number, height: n
   };
   const scene = buildScene(ds, small, noWidth);
   const box = scene.plot;
-  const parts = scene.svg.children.filter((node) => isPart(node, "marks"));
-  if (!box || parts.length === 0) return "";
+  // The grey neighbours in small multiples belong to the grid, but they are lines of data too.
+  const wanted = scene.svg.children.filter((node) => node.attrs["data-part"] === "marks" || (spec.type === "multiples" && node.attrs["data-part"] === "grid" && node.children.every((child) => child.tag === "path")));
+  if (!box || wanted.length === 0) return "";
   const pad = 5;
+  const scale = Math.min(width / (box.w + pad * 2), height / (box.h + pad * 2));
+  const parts = wanted.map((node) => stronger(node, scale));
   const root: SvgNode = {
     tag: "svg",
     attrs: {

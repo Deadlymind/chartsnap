@@ -129,7 +129,8 @@ function paint(c: Ctx, plan: Plan, endNames: boolean): boolean {
   // Bars that carry their own numbers need neither grid nor scale.
   const bare = on && labelBars && spec.grid === "auto" && !spec.yTitle.trim() && bars.length === P.series.length && spec.trend === "none";
 
-  const names = P.series.map((s) => truncate(s.name, c.W * 0.22, fs, 600, c.measure));
+  // On a small chart a fifth of the width is not enough for one word.
+  const names = P.series.map((s) => truncate(s.name, Math.min(c.W * 0.34, Math.max(c.W * 0.22, fs * 9)), fs, 600, c.measure));
   const left = bare ? 0 : Math.min(gutter(c, ticks0, yTitle), plot.w * 0.4);
   let right = on || bare ? 0 : fs * 0.8;
   if (s1) right = gutter(c, ticks1, y2Title);

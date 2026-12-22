@@ -75,8 +75,9 @@ test.describe("the front page", () => {
     await expect(lead).not.toHaveText("Umbrella sales doubled after March");
     const told = await lead.innerText();
     expect(told).toMatch(/\w+ \w+/);
+    await page.waitForTimeout(400);
     await shoot(page, "chartsnap-home-changed");
-    await page.getByRole("link", { name: "Open this in the editor" }).click();
+    await page.locator(".turns").getByRole("link", { name: "Open this in the editor" }).click();
     await expect(page).toHaveURL(/\/editor\/$/);
     await expect(chart(page, told)).toBeVisible();
     await expect(page.getByRole("textbox", { name: "Row 3, column B" })).toHaveValue("300");
@@ -92,12 +93,39 @@ test.describe("the front page", () => {
     await page.mouse.move(bar.x + bar.width / 2, bar.y + 24);
     await page.mouse.down();
     await page.mouse.move(bar.x + bar.width / 2, bar.y + 180, { steps: 8 });
+    await expect(page.locator(".grip[data-near] text")).toHaveText(await april.inputValue());
+    await page.waitForTimeout(300);
     await shoot(page, "chartsnap-home-pulled");
     await page.mouse.up();
     await expect(april).not.toHaveValue("81");
     expect(Number(await april.inputValue())).toBeLessThan(70);
     await page.getByRole("button", { name: "Put the numbers back" }).click();
     await expect(april).toHaveValue("81");
+  });
+
+  test("reads a number written any way, restyles every sheet and leads on from the small ads", async ({ page }) => {
+    await page.goto("/");
+    await settle(page);
+    const readings = page.locator(".readings");
+    const read = readings.locator("output");
+    for (const [written, becomes] of [["1.234,5 €", "1,234.5 €"], ["(20)", "\u221220"], ["14 March 2025", "14 Mar 2025"], ["pigeons", "a name"], ["n/a", "a gap"]]) {
+      await readings.getByRole("textbox").fill(written);
+      await expect(read).toHaveText(becomes);
+    }
+    const sheets = page.locator(".formats > li");
+    const paper = sheets.first().locator(".chart-drawing rect").first();
+    await expect(paper).toHaveAttribute("fill", "#ffffff");
+    await page.getByRole("radio", { name: "Night edition" }).check();
+    await expect(paper).toHaveAttribute("fill", "#152536");
+    await sheets.first().scrollIntoViewIfNeeded();
+    await page.waitForTimeout(400);
+    await shoot(page, "chartsnap-home-night");
+    const png = await savedFile(page, () => sheets.nth(1).getByRole("button", { name: "Download PNG" }).click());
+    expect(png.name).toBe("Umbrella sales doubled after March 1080x1080.png");
+    expect([png.bytes.readUInt32BE(16), png.bytes.readUInt32BE(20)]).toEqual([1080, 1080]);
+    await page.getByRole("link", { name: "Bar", exact: true }).click();
+    await expect(page).toHaveURL(/\/editor\/$/);
+    await expect(chart(page, /^Bar chart .*“Croissants are the best seller”/)).toBeVisible();
   });
 
   test("works with nothing but the keyboard, from a number to the editor", async ({ page }) => {
@@ -114,7 +142,7 @@ test.describe("the front page", () => {
     await page.keyboard.press("ArrowRight");
     await expect(page.getByRole("radio", { name: "Line" })).toBeChecked();
     await page.keyboard.press("Tab");
-    await expect(page.getByRole("link", { name: "Open this in the editor" })).toBeFocused();
+    await expect(page.locator(".turns").getByRole("link", { name: "Open this in the editor" })).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/editor\/$/);
     await expect(chart(page, /^Line chart/)).toBeVisible();
@@ -156,7 +184,7 @@ test.describe("the chart maker", () => {
     await expect(chart(page, /Highest: Sourdough loaf: 4,100/)).toBeVisible();
 
     const png = await savedFile(page, () => page.getByRole("button", { name: "Download PNG" }).click());
-    expect(png.name).toBe("bakery-sales-by-product@2x.png");
+    expect(png.name).toBe("Bakery sales by product@2x.png");
     expect(png.bytes.subarray(1, 4).toString()).toBe("PNG");
     expect([png.bytes.readUInt32BE(16), png.bytes.readUInt32BE(20)]).toEqual([2560, 1440]);
     expect(png.bytes.length).toBeGreaterThan(20_000);
@@ -164,7 +192,7 @@ test.describe("the chart maker", () => {
     await page.getByRole("button", { name: "All formats" }).click();
     await shoot(page, "chartsnap-export-menu");
     const svg = await savedFile(page, () => page.getByRole("button", { name: /^SVG/ }).click());
-    expect(svg.name).toBe("bakery-sales-by-product.svg");
+    expect(svg.name).toBe("Bakery sales by product.svg");
     const code = svg.bytes.toString("utf8");
     expect(code).toContain("Croissants are the best seller");
     expect(code).toContain("@font-face");
@@ -194,6 +222,7 @@ test.describe("the chart maker", () => {
     // The headline follows the numbers until it is written by hand.
     await page.getByRole("textbox", { name: "Row 2, column B" }).fill("9,000");
     await expect(chart(page, /“Croissant made up 53% of the total”/)).toBeVisible();
+    await page.waitForTimeout(400);
     await shoot(page, "chartsnap-finding");
     await page.locator(".findings").getByRole("button", { name: /^Add as a note/ }).first().click();
     await page.getByRole("tab", { name: "Notes" }).click();
@@ -237,6 +266,8 @@ test.describe("the chart maker", () => {
     await settle(page);
     await openFile(page, { name: "harbour.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: XLSX.write(book, { type: "buffer", bookType: "xlsx" }) as Buffer });
     await expect(chart(page, /Crew by Boat, 3 rows/)).toBeVisible();
+    // Words that came with the sample do not stay with somebody else's numbers.
+    await expect(chart(page, /Crew by Boat/)).not.toContainText("Drizzle");
     await expect(page.getByRole("textbox", { name: "Chart name" })).toHaveValue("harbour");
     await page.getByLabel("Worksheet", { exact: true }).selectOption({ label: "Ports" });
     await expect(chart(page, /Visits by Port, 3 rows/)).toBeVisible();
@@ -265,6 +296,7 @@ test.describe("the chart maker", () => {
     await page.locator("body").click({ position: { x: 700, y: 5 } });
     await paste(page, "Bird\tSeen\nWren\t12\nHeron\t3\nRobin\t27");
     await expect(chart(page, /Seen by Bird, 3 rows/)).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Chart name" })).toHaveValue("Untitled chart");
     await page.locator(".data").getByRole("button", { name: "Paste data" }).click();
     const dialog = page.getByRole("dialog", { name: "Paste data" });
     const field = dialog.getByRole("textbox");
@@ -284,9 +316,9 @@ test.describe("the chart maker", () => {
     await expect(page.getByRole("heading", { name: "Start with a table" })).toBeVisible();
     await shoot(page, "chartsnap-empty");
     const cells = [["Pie", "Sold"], ["Apple", "12"], ["Cherry", "19"], ["Lemon", "7"]];
-    await page.getByRole("textbox", { name: "Name of column A" }).click();
     for (const [row, line] of cells.entries()) {
-      if (row > 0) await page.getByRole("textbox", { name: `Row ${row}, column A` }).click();
+      await page.getByRole("textbox", { name: row === 0 ? "Name of column A" : `Row ${row}, column A` }).click();
+      await page.keyboard.press("ControlOrMeta+A");
       await page.keyboard.type(line[0]);
       await page.keyboard.press("ArrowRight");
       await page.keyboard.type(line[1]);
@@ -329,7 +361,7 @@ test.describe("the chart maker", () => {
     await expect(styles.getByRole("button", { name: "Harbour news", exact: true })).toBeVisible();
     await styles.getByRole("button", { name: "Options for Harbour news" }).click();
     const file = await savedFile(page, () => page.getByRole("button", { name: "Export", exact: true }).click());
-    expect(file.name).toBe("harbour-news.json");
+    expect(file.name).toBe("Harbour news.json");
     expect(JSON.parse(file.bytes.toString("utf8")).styles[0].name).toBe("Harbour news");
     await page.getByLabel("Import a style").last().setInputFiles({ name: "not-a-style.json", mimeType: "application/json", buffer: Buffer.from("{}") });
     await expect(page.getByText("There is no house style in that file.")).toBeVisible();
@@ -391,7 +423,7 @@ test.describe("on a phone", () => {
     await expect(download).toBeInViewport();
     await dock.getByRole("button", { name: "Kind" }).tap();
     await shoot(page, "chartsnap-phone-kind");
-    await page.locator(".kinds-rail").getByText("Line", { exact: true }).tap();
+    await page.getByRole("radio", { name: /^Line/ }).tap();
     await expect(chart(page, /^Line chart/)).toBeInViewport();
     await dock.getByRole("button", { name: "Data" }).tap();
     const cell = page.getByRole("textbox", { name: "Row 2, column B" });

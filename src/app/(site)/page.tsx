@@ -2,6 +2,7 @@ import { Corrections } from "@/components/home/Corrections";
 import { DailyPlot } from "@/components/home/DailyPlot";
 import { DeskProvider } from "@/components/home/Desk";
 import { Hero } from "@/components/home/Hero";
+import { Readings } from "@/components/home/Readings";
 import { Sizes } from "@/components/home/Sizes";
 import { siteConfig } from "@/lib/site";
 
@@ -23,6 +24,7 @@ export default function HomePage() {
       <Hero />
       <Corrections />
       <DailyPlot />
+      <Readings />
       <Sizes />
     </DeskProvider>
   );
