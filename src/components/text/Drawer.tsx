@@ -1,8 +1,7 @@
 "use client";
 import { Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { readKey, removeKey, toast, writeKey } from "@/kit";
-import { asideOf } from "@/kit/keep";
+import { asideOf, readKey, removeKeys, toast, writeKeys } from "@/kit";
 import { loadStyles, storeStyles, type HouseStyle } from "@/lib/chart/house";
 import { forgetCharts, loadSaved, storeSaved } from "@/lib/chart/storage";
 import type { ChartDoc } from "@/lib/chart/types";
@@ -35,7 +34,7 @@ export function Drawer() {
     if (!kept) return;
     forgetCharts();
     storeStyles([]);
-    await Promise.all(DRAFTS.map((key) => removeKey(key).catch(() => undefined)));
+    await removeKeys(DRAFTS).catch(() => undefined);
     await refresh();
     toast.success("Cleared the saved work", {
       action: {
@@ -43,7 +42,9 @@ export function Drawer() {
         onClick: () => {
           storeSaved(kept.charts);
           storeStyles(kept.styles);
-          void Promise.all(kept.drafts.map((draft, i) => (draft ? writeKey(DRAFTS[i], draft).catch(() => undefined) : undefined))).then(refresh);
+          void writeKeys(DRAFTS.map((key, i) => [key, kept.drafts[i]] as const).filter(([, draft]) => draft))
+            .catch(() => undefined)
+            .then(refresh);
         },
       },
     });

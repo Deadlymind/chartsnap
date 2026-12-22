@@ -1687,13 +1687,18 @@ body:has(.workspace) .top {
     height: auto;
     min-height: 0;
     padding: 0;
-    container-type: normal;
     background: none;
     overflow: visible;
   }
 
+  /* As on the screen, the chart takes the room of its bench. Here that is the page. */
+  .bench {
+    container-type: size;
+    height: 98vh;
+  }
+
   .bench[data-zoom] .paper {
-    width: min(100%, 98vh * var(--w) / var(--h));
+    width: min(100cqw, 100cqh * var(--w) / var(--h));
     background: none;
   }
 
