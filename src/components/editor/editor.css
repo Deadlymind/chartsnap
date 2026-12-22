@@ -1699,6 +1699,7 @@ body:has(.workspace) .top {
 
   .bench[data-zoom] .paper {
     width: min(100cqw, 100cqh * var(--w) / var(--h));
+    margin-inline: auto;
     background: none;
   }
 

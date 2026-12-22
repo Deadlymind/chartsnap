@@ -165,10 +165,11 @@ a:hover {
   transform: none;
 }
 
-/* On real paper: dark letters on white. */
+/* On real paper: dark letters on white. The theme writes its scheme into the page itself, so this has to be louder. */
 @media print {
   html {
-    background: none;
+    color-scheme: light !important;
+    background: #ffffff;
   }
 
   body {

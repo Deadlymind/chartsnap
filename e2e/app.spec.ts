@@ -525,8 +525,10 @@ test.describe("the chart maker", () => {
     await page.emulateMedia({ colorScheme: "dark", media: null });
     expect(await pages("wide")).toEqual(["wide"]);
     await page.getByLabel("Size", { exact: true }).selectOption({ label: "Phone story" });
+    await expect(page.locator(".dim").getByRole("spinbutton", { name: "Height in pixels" })).toHaveValue("1920");
     expect(await pages("tall")).toEqual(["tall"]);
     await page.getByRole("radio", { name: "Data table" }).check();
+    await expect(page.getByRole("region", { name: "Data table" })).toBeVisible();
     expect(await pages("table")).toEqual(["tall"]);
     await page.emulateMedia({ colorScheme: "dark", media: "print" });
     await expect(page.locator(".table-view td").first()).toHaveCSS("color", "rgb(15, 34, 51)");
