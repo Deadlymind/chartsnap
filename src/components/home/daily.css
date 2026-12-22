@@ -5,13 +5,14 @@
 /* One printed page, with the edges of the next ones under it. */
 .press {
   display: grid;
-  grid-template:
+  grid-template-areas:
     "head head head head head head head head head head head head"
     "reve reve reve reve reve reve reve lunc lunc lunc lunc lunc"
     "reve reve reve reve reve reve reve chan chan chan chan chan"
     "shop shop shop shop shop shop shop shop meet meet meet meet"
     "tick tick tick tick tick budg budg budg budg budg budg budg"
-    "drin drin drin drin surv surv surv surv scor scor scor scor" / repeat(12, minmax(0, 1fr));
+    "drin drin drin drin surv surv surv surv scor scor scor scor";
+  grid-template-columns: repeat(12, minmax(0, 1fr));
   padding: clamp(18px, 3.4vw, 48px);
   background: var(--paper);
   box-shadow:

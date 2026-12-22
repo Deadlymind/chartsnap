@@ -1,6 +1,6 @@
 /* Pages that are read: letters to the desk, and the small print. */
 .page {
-  padding: 14px var(--margin) clamp(56px, 8vw, 112px);
+  padding: 0 var(--margin) clamp(56px, 8vw, 112px);
 }
 
 .page > header {
@@ -65,7 +65,7 @@
   font-weight: 800;
 }
 
-.print-run section h2:first-child {
+.print-run section > div:first-child h2 {
   margin-block-start: 0;
 }
 

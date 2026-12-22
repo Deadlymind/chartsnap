@@ -98,7 +98,8 @@ export interface XLabel {
 
 export interface XPlan {
   height: number;
-  rotate: boolean;
+  /** Degrees the names are turned by. */
+  turn: number;
   /** Works out the labels once the positions are known. */
   labels: (cx: (i: number) => number) => XLabel[];
 }
@@ -110,7 +111,7 @@ export function planNames(c: Ctx, P: Prepared, band: number, o: { bars: boolean;
   const n = names.length;
   const widths = names.map((name) => c.measure(name, fs));
   const widest = widths.reduce((most, w) => Math.max(most, w), 0);
-  const flat = { height: fs * 2, rotate: false };
+  const flat = { height: fs * 2, turn: 0 };
   const place = (x: number, w: number) => clamp(x, o.bounds[0] + w / 2, Math.max(o.bounds[0] + w / 2, o.bounds[1] - w / 2));
   const thin = (cx: (i: number) => number): XLabel[] => {
     // Show every k-th label, with the smallest k that keeps neighbours apart.
@@ -144,14 +145,17 @@ export function planNames(c: Ctx, P: Prepared, band: number, o: { bars: boolean;
   const wrapped = names.map((name) => wrapText(name, room, fs, 400, c.measure, 4));
   const whole = names.every((name) => name.split(/\s+/).every((word) => c.measure(word, fs) <= room));
   const most = wrapped.reduce((count, lines) => Math.max(count, lines.length), 1);
-  if (whole && most <= 3) return { height: fs * (0.8 + most * 1.2), rotate: false, labels: (cx) => names.map((_, i) => ({ x: cx(i), lines: wrapped[i], i })) };
-  const long = Math.min(widest, c.H * 0.2);
+  if (whole && most <= 3) return { height: fs * (0.8 + most * 1.2), turn: 0, labels: (cx) => names.map((_, i) => ({ x: cx(i), lines: wrapped[i], i })) };
+  const long = Math.min(widest, c.H * 0.24);
   const every = Math.max(1, Math.ceil((fs * 1.25) / band));
+  // A slanting word runs to the left. Where the first names have no room for that, all stand upright.
+  const slant = (40 * Math.PI) / 180;
+  const room40 = (x: number) => (x - fs * 0.3) / Math.cos(slant);
+  const upright = names.slice(0, 4).some((_, i) => Math.min(widths[i], long) > room40(o.bounds[0] + band * (i + 0.5)) + fs);
   return {
-    height: Math.sin((40 * Math.PI) / 180) * long + fs * 1.6,
-    rotate: true,
-    // The first names end sooner, because a turned word runs to the left.
-    labels: (cx) => names.map((name, i) => ({ x: cx(i) + fs * 0.3, lines: [truncate(name, Math.min(long, (cx(i) - fs * 0.3) / Math.cos((40 * Math.PI) / 180)), fs, 400, c.measure)], i })).filter((_, i) => i % every === 0),
+    height: upright ? long + fs * 1.4 : Math.sin(slant) * long + fs * 1.6,
+    turn: upright ? 90 : 40,
+    labels: (cx) => names.map((name, i) => ({ x: cx(i) + fs * 0.3, lines: [truncate(name, upright ? long : Math.min(long, room40(cx(i))), fs, 400, c.measure)], i })).filter((_, i) => i % every === 0),
   };
 }
 
@@ -159,7 +163,7 @@ export function drawNames(c: Ctx, plan: XPlan, names: XLabel[], top: number, str
   const { fs } = c;
   return names.flatMap((name) => {
     const o = strong(name.i) ? { weight: 700, fill: c.ink.ink } : {};
-    if (plan.rotate) return [label(c, name.lines[0], name.x, top + fs * 1.1, { anchor: "end", rotate: -40, ...o })];
+    if (plan.turn > 0) return [label(c, name.lines[0], name.x, top + fs * (plan.turn === 90 ? 0.6 : 1.1), { anchor: "end", rotate: -plan.turn, ...o })];
     return name.lines.map((line, k) => label(c, line, name.x, top + fs * (1.4 + k * 1.2), { anchor: "middle", ...o }));
   });
 }

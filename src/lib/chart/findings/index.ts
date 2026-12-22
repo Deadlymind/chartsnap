@@ -4,7 +4,7 @@
  * is about and, where it helps, something to draw on the chart.
  */
 import { readShape } from "../shape";
-import type { ChartSpec, Dataset } from "../types";
+import { uid, type Annotation, type ChartSpec, type Dataset } from "../types";
 import { linkFindings, pairFindings, raceFindings, tableFindings } from "./many";
 import { outlierFinding, peakFindings, rankFindings, shiftFinding, spreadFindings, stepFindings, trendFinding, waterfallFindings } from "./one";
 import { speaker, walk, type Finding } from "./speak";
@@ -58,6 +58,14 @@ export function findStories(ds: Dataset, spec: ChartSpec): Finding[] {
 
 /** The finding a story points at. "auto", and a story that no longer holds, take the strongest one. */
 export const pickStory = (findings: Finding[], id: string): Finding | null => findings.find((f) => f.id === id) ?? findings[0] ?? null;
+
+/** A finding as notes that stay on the chart while the headline says something else. */
+export function notesOf(finding: Finding): Annotation[] {
+  const { focus, notes, title } = finding;
+  if (notes.length > 0) return notes.map((note) => ({ ...note, ...(note.kind === "point" ? { label: title } : {}), id: uid(), told: undefined }));
+  if (focus.series.length > 0 && focus.keys.length === 1) return [{ id: uid(), kind: "point", category: focus.keys[0], series: focus.series[0], label: title }];
+  return [{ id: uid(), kind: "note", text: title, x: 4, y: 4 }];
+}
 
 /** Puts the story of a chart into its spec: the title, the colours and the evidence. */
 export function tellStory(spec: ChartSpec, findings: Finding[]): ChartSpec {

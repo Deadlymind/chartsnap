@@ -60,7 +60,7 @@ export function frame(c: Ctx, legend: LegendRequest): Frame {
     const tight = spec.titleWeight >= 800;
     const from = top;
     heading(balanceText(spec.title, width, size, spec.titleWeight, measure, 3), spec.title, size, spec.titleWeight, ink.ink, tight ? 0.78 : 0.8, tight ? 1.1 : 1.22);
-    c.title = { x: left, y: from, w: width, h: top - from };
+    c.title = { x: left, y: from, w: width, h: top - from, size };
     if (tight) top += size * 0.06;
   }
   if (spec.subtitle.trim()) {

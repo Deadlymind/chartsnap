@@ -92,18 +92,18 @@
     margin-block-end: 24px;
   }
 
+  /* Still one scale: the row runs on past the edge. */
   .formats {
-    flex-wrap: wrap;
-    align-items: start;
+    margin-inline: calc(var(--margin) * -1);
+    padding: 0 var(--margin) 24px;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    scroll-padding-inline: var(--margin);
   }
 
   .formats li {
-    flex: 1 1 40%;
-  }
-}
-
-@media (max-width: 480px) {
-  .formats li {
-    flex: 1 1 100%;
+    flex: none;
+    width: calc(var(--share) * 1300px);
+    scroll-snap-align: start;
   }
 }

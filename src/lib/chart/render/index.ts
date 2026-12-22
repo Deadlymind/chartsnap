@@ -33,7 +33,7 @@ function describe(c: Ctx, P: Prepared): string {
     category: P.xName,
     rows: rowCount(P.categories.length),
   });
-  const shown = SINGLE_SERIES.includes(spec.type) ? P.series.slice(0, 1) : P.series;
+  const shown = P.series;
   interface Place {
     s: number;
     i: number;
@@ -119,5 +119,5 @@ export function buildScene(ds: Dataset, spec: ChartSpec, measure: Measure): Scen
       ...c.out,
     ],
   );
-  return { width: c.W, height: c.H, svg, hits: c.hits, marks: c.marks, axis: c.axis, title: c.title, notes: c.notes, plot: c.plot, warnings: c.warnings, table, summary };
+  return { width: c.W, height: c.H, svg, hits: c.hits, marks: c.marks, axis: c.axis, title: c.title, notes: c.notes, plot: c.plot, trends: c.trends, series: P.series.map(({ col, name, color }) => ({ col: col.index, name, color })), warnings: c.warnings, table, summary };
 }

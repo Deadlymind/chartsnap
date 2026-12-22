@@ -18,8 +18,12 @@ export function switchType(spec: ChartSpec, ds: Dataset, next: ChartType): Parti
     patch.x = spec.label;
     patch.series = picked;
   }
-  // Charts that plot one column keep the first; scatter needs a numeric x.
-  if (SINGLE_SERIES.includes(next) && picked.length > 1) patch.series = [picked[0]];
+  // A pie shows the first of the chosen columns and leaves the others chosen, so that switching back brings them back.
+  if (SINGLE_SERIES.includes(spec.type) && !SINGLE_SERIES.includes(next) && picked.length > 1) {
+    picked = [...picked].sort((a, b) => a - b);
+    patch.series = picked;
+  }
+  // Scatter needs a numeric x.
   if (nextXY && xCol?.type === "text" && numeric.length >= 2) {
     patch.x = numeric[0].index;
     patch.series = numeric.slice(1, next === "bubble" ? 2 : 4).map((c) => c.index);

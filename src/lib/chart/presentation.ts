@@ -1,9 +1,16 @@
 import { locale, plural, t } from "@/i18n";
-import { buildDataset } from "./parse";
+import { MAX_COLS, MAX_ROWS, buildDataset, type Trimmed } from "./parse";
 import { CHART_TYPES, NUMERIC_X, uid, type Annotation, type ChartDoc, type ChartSpec, type DataState, type Dataset } from "./types";
 
 export const rowCount = (count: number) => plural(count, "{count} row", "{count} rows");
 export const columnCount = (count: number) => plural(count, "{count} column", "{count} columns");
+
+/** What did not fit into the table, or nothing. */
+export function leftOut({ total, wide }: Trimmed): string | undefined {
+  if (total > MAX_ROWS + 1) return t("Only the first {kept} are used. The table has {total}.", { kept: rowCount(MAX_ROWS), total: rowCount(total - 1) });
+  if (wide > MAX_COLS) return t("Only the first {kept} are used. The table has {total}.", { kept: columnCount(MAX_COLS), total: columnCount(wide) });
+  return undefined;
+}
 
 /** A complete chart name for chart descriptions and the saved list.
  * A spreadsheet column and a vertical bar use different words in many languages. */

@@ -1,4 +1,4 @@
-/* The page is one big chart: the headline as wide as the window, the table on the left, bars to the right edge. */
+/* The page is one big chart: the headline as wide as the window, the table on the left, the bars under the headline. */
 .hero {
   padding-block-end: clamp(28px, 5vw, 64px);
 }
@@ -57,7 +57,7 @@
     "also picture" 1fr
     "also turns" auto / 236px minmax(0, 1fr);
   gap: 18px clamp(20px, 2.8vw, 40px);
-  padding-inline-start: var(--margin);
+  padding-inline: var(--margin);
 }
 
 .copy {
@@ -79,10 +79,12 @@
 }
 
 .ledger thead th {
-  height: 34px;
+  height: auto;
+  padding-block: 10px 7px;
   border-top: 3px solid var(--ink);
   font-size: 0.875rem;
   font-weight: 700;
+  vertical-align: bottom;
 }
 
 .ledger th {
@@ -95,7 +97,7 @@
 }
 
 .ledger td {
-  width: 104px;
+  width: 126px;
   border-inline-start: 1px solid var(--rule);
 }
 
@@ -136,33 +138,42 @@
 .picture {
   --paper: var(--ground);
   grid-area: picture;
-  height: clamp(320px, calc(100svh - 400px), 620px);
+  height: clamp(320px, calc(100svh - 424px), 620px);
 }
 
 .picture .chart {
   height: 100%;
 }
 
-.grip rect {
+.pull {
   pointer-events: all;
   cursor: ns-resize;
   touch-action: none;
 }
 
-.grip[data-way="x"] rect {
+.grip[data-way="x"] .pull {
   cursor: ew-resize;
 }
 
-.grip :is(line, circle) {
-  transition: transform 0.12s;
+/* One grip shows at rest. It steps back while another bar is under the pointer. */
+.knob {
+  opacity: 0;
+  transition: opacity 0.12s;
 }
 
-.grip:hover line {
-  transform: translateY(-2px);
+.knob rect {
+  fill: var(--blue);
+  stroke: var(--ground);
+  stroke-width: 2;
 }
 
-.grip[data-way="x"]:hover line {
-  transform: translateX(2px);
+.knob path {
+  fill: var(--on-blue);
+}
+
+.chart:not(:has(.grip:is(:hover, [data-near]))) .grip[data-rest] .knob,
+.grip:is(:hover, [data-near]) .knob {
+  opacity: 1;
 }
 
 .chart[data-moving] .grip {
@@ -174,17 +185,12 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 14px 28px;
-  padding-inline-end: var(--margin);
-}
-
-.turns .btn {
-  margin-inline-start: auto;
+  justify-content: space-between;
+  gap: 8px 28px;
 }
 
 .turns .fit {
-  flex: 1 1 200px;
-  max-width: 34ch;
+  flex: 1 0 100%;
   color: var(--ink-2);
   font-size: 0.9375rem;
   line-height: 1.35;
@@ -202,7 +208,7 @@
   display: grid;
   justify-items: center;
   gap: 5px;
-  min-width: 88px;
+  min-width: 84px;
   padding: 8px 6px 7px;
   border: 1.5px solid transparent;
   font-size: 0.875rem;
@@ -307,7 +313,6 @@
   .desk {
     grid-template: "picture" "copy" "turns" "also" / minmax(0, 1fr);
     gap: 10px;
-    padding-inline: var(--margin);
   }
 
   .picture {
@@ -363,13 +368,9 @@
     text-align: center;
   }
 
-  .turns {
-    padding-inline-end: 0;
-  }
-
   .turns .btn {
     flex: 1 1 100%;
-    margin: 0;
+    order: 1;
   }
 
   .kinds {

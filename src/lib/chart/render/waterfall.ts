@@ -20,7 +20,6 @@ export function drawWaterfall(c: Ctx, P: Prepared): void {
     emptyState(c, t('A waterfall needs numbers, and "{name}" has none.', { name: series.name }));
     return;
   }
-  if (P.series.length > 1) c.warnings.push(t('A waterfall shows one column. Using "{name}".', { name: series.name }));
 
   const fr = frame(c, { items: [], pos: "none" });
   const plot: Rect = { ...fr.plot };

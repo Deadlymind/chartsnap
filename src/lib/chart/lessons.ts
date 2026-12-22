@@ -17,7 +17,7 @@ export const SPILLS = [
   { name: "Tea", share: 30 },
   { name: "Coffee", share: 30 },
   { name: "Soup", share: 22 },
-  { name: "Biscuit crumbs", share: 18 },
+  { name: "Crumbs", share: 18 },
 ];
 
 export const spills = make(`Spill\tShare\n${SPILLS.map((s) => `${s.name}\t${s.share}%`).join("\n")}`, {

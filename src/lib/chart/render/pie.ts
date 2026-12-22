@@ -30,7 +30,6 @@ export function drawPie(c: Ctx, P: Prepared): void {
     return;
   }
   if (slices.length < P.categories.length) c.warnings.push(t("Pie charts only show positive values: empty, zero and negative rows were left out."));
-  if (P.series.length > 1) c.warnings.push(t('A pie shows one column. Using "{name}".', { name: series.name }));
   // Colours follow the rows of the data, so sorting the slices does not repaint them.
   const known = slices.map((s) => s.row).sort((a, b) => a - b);
   if (slices.length > 9) {
@@ -49,17 +48,20 @@ export function drawPie(c: Ctx, P: Prepared): void {
   });
   const pcts = slices.map((s) => (s.value / total) * 100);
 
-  const labelsOn = spec.labels !== "off";
-  const pos = spec.legend === "auto" ? (labelsOn ? "none" : "right") : spec.legend;
-  const items: LegendItem[] = slices.map((s, i) => ({ label: labelsOn ? s.name : `${s.name}  ${percentText(c, pcts[i])}`, color: colors[i], shape: "square" }));
-  const fr = frame(c, { items, pos });
-  const { plot } = fr;
-
-  const names = slices.map((s) => truncate(s.name, plot.w * 0.26, fs, 600, c.measure));
   const pctTexts = pcts.map((p) => percentText(c, p));
-  const labelW = labelsOn ? Math.max(...names.map((name, i) => c.measure(name, fs, 600) + c.measure(` ${pctTexts[i]}`, fs))) : 0;
-  let R = labelsOn ? Math.min(plot.w / 2 - labelW - fs * 2, plot.h / 2 - fs * 1.6) : Math.min(plot.w, plot.h) / 2 - fs * 0.3;
-  R = Math.max(R, Math.min(plot.w, plot.h) * 0.2);
+  const lay = (labelsOn: boolean) => {
+    const pos = spec.legend === "auto" ? (labelsOn ? "none" : c.W > c.H * 1.15 ? "right" : "bottom") : spec.legend;
+    const items: LegendItem[] = slices.map((s, i) => ({ label: labelsOn ? s.name : `${s.name}  ${pctTexts[i]}`, color: colors[i], shape: "square", strong: !!keys?.has(s.name) }));
+    const fr = frame(c, { items, pos });
+    const { plot } = fr;
+    const widths = slices.map((s, i) => Math.min(c.measure(s.name, fs, 600), plot.w * 0.26) + c.measure(` ${pctTexts[i]}`, fs));
+    const radius = labelsOn ? Math.min(plot.w / 2 - Math.max(...widths) - fs * 2, plot.h / 2 - fs * 1.6) : Math.min(plot.w, plot.h) / 2 - fs * 0.3;
+    return { labelsOn, fr, plot, radius, roomy: radius > Math.min(plot.w, plot.h) * 0.3 };
+  };
+  // Where the names would squeeze the circle, they move into a legend with the shares behind them.
+  const beside = lay(spec.labels !== "off");
+  const { labelsOn, fr, plot, radius } = beside.roomy || spec.labels !== "auto" ? beside : lay(false);
+  const R = Math.max(radius, Math.min(plot.w, plot.h) * 0.2);
   const inner = donut ? R * 0.6 : 0;
   const cx = plot.x + plot.w / 2;
   const cy = plot.y + plot.h / 2;
@@ -123,16 +125,18 @@ export function drawPie(c: Ctx, P: Prepared): void {
         const tx = x + side * fs * 0.35;
         const near = !keys || keys.has(slices[i].name);
         const weight = near ? 600 : 400;
-        const nameW = c.measure(names[i], fs, weight);
         const pctW = c.measure(pctTexts[i], fs, weight);
         const space = c.measure(" ", fs) + fs * 0.15;
+        const room = (side === 1 ? c.W - c.pad * 0.5 - tx : tx - c.pad * 0.5) - pctW - space;
+        const name = truncate(slices[i].name, room, fs, weight, c.measure);
+        const nameW = c.measure(name, fs, weight);
         const ink = { weight, fill: near ? c.ink.ink : c.ink.ink2 };
         if (side === 1) {
-          words.push(label(c, names[i], tx, y + fs * 0.35, ink));
+          words.push(label(c, name, tx, y + fs * 0.35, ink));
           words.push(label(c, pctTexts[i], tx + nameW + space, y + fs * 0.35, near && keys ? ink : {}));
         } else {
           words.push(label(c, pctTexts[i], tx, y + fs * 0.35, { anchor: "end", ...(near && keys ? ink : {}) }));
-          words.push(label(c, names[i], tx - pctW - space, y + fs * 0.35, { anchor: "end", ...ink }));
+          words.push(label(c, name, tx - pctW - space, y + fs * 0.35, { anchor: "end", ...ink }));
         }
       });
     }

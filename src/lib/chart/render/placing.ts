@@ -33,7 +33,8 @@ function meets(box: Rect, pts: Pt[]): boolean {
   return false;
 }
 
-function covers({ shape }: Mark, box: Rect): number {
+/** How much of a box one mark takes. */
+export function covers({ shape }: Mark, box: Rect): number {
   switch (shape.kind) {
     case "box":
       return overlap(shape, box) / (box.w * box.h);

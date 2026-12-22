@@ -24,6 +24,10 @@
   pointer-events: none;
 }
 
+.chart[data-picks] [data-h] {
+  cursor: pointer;
+}
+
 /* While marks are on their way, the finished drawing waits. */
 .chart[data-moving] [data-part="marks"] {
   visibility: hidden;

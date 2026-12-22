@@ -43,7 +43,6 @@ export function drawHistogram(c: Ctx, P: Prepared): Bins | null {
     emptyState(c, t('A histogram needs numbers, and "{name}" has none.', { name: series.name }));
     return null;
   }
-  if (P.series.length > 1) c.warnings.push(t('A histogram shows one column. Using "{name}".', { name: series.name }));
   const fill = c.spot && c.spot.keys === null ? series.color : toneOf(c, P, 0, null);
   const fr = frame(c, { items: [{ label: series.name, color: fill, shape: "square" }], pos: spec.legend === "auto" ? "none" : spec.legend });
   const plot: Rect = { ...fr.plot };

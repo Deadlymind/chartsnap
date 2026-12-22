@@ -1,3 +1,4 @@
+import { kept } from "../kept";
 import { SAMPLES, sampleDoc } from "./samples";
 import { LEGACY_LOOK, defaultSpec, emptyData, uid, type ChartDoc, type ChartSpec } from "./types";
 
@@ -66,12 +67,13 @@ function write(key: string, value: unknown): boolean {
   }
 }
 
-function drop(key: string): void {
+function drop(key: string): boolean {
   try {
     window.localStorage.removeItem(key);
   } catch {
     // Storage is switched off, so there is nothing to remove.
   }
+  return true;
 }
 
 export function loadSaved(): ChartDoc[] {
@@ -80,10 +82,13 @@ export function loadSaved(): ChartDoc[] {
   return list.map(normalizeDoc).filter((d): d is ChartDoc => d !== null);
 }
 
+/** The saved charts, for components that show them. */
+export const savedCharts = kept(SAVED_KEY, loadSaved);
+
 export function storeSaved(docs: ChartDoc[]): boolean {
-  if (docs.length > 0) return write(SAVED_KEY, docs);
-  drop(SAVED_KEY);
-  return true;
+  const done = docs.length > 0 ? write(SAVED_KEY, docs) : drop(SAVED_KEY);
+  savedCharts.changed();
+  return done;
 }
 
 /** The unfinished chart of an older version, once. */
@@ -108,4 +113,5 @@ export function forgetCharts(): void {
   drop(SAVED_KEY);
   drop(OLD_DRAFT_KEY);
   drop(HANDOVER_KEY);
+  savedCharts.changed();
 }

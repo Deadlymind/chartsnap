@@ -170,7 +170,7 @@ function paint(c: Ctx, plan: Plan, endNames: boolean): boolean {
   if (endNames) {
     if (P.series.some((s) => s.values[n - 1] === null)) return false;
     const targets = P.series.map((_, s) => (isStacked(s) ? (py(st.from[s][n - 1]) + py(st.to[s][n - 1])) / 2 : topOf(s, n - 1)));
-    endY = spread(targets, fs * 1.2, plot.y, plot.y + plot.h);
+    endY = spread(targets, fs * 1.2, plot.y, plot.y + plot.h - fs * 0.55);
     if (endY.some((y, s) => Math.abs(y - targets[s]) > fs * 1.4)) return false;
   }
 
@@ -236,7 +236,7 @@ function paint(c: Ctx, plan: Plan, endNames: boolean): boolean {
       if (!labelBars || !(roomy || spec.labels === "on") || c.measure(texts[i], fs, 600) > (slots === 1 ? band : barW + gap * 2 + fs * 0.4)) continue;
       const near = !c.spot || inFocus(c, series.col.index, P.categories[i]);
       // Reference lines run through the tops of the bars, so the numbers move down to their feet.
-      const foot = crossed && box.h >= fs * 2 && c.measure(texts[i], fs, 600) <= barW - fs * 0.3;
+      const foot = (crossed || spec.labelAt === "foot") && box.h >= fs * 2 && c.measure(texts[i], fs, 600) <= barW - fs * 0.3;
       const at = { x: x + barW / 2, y: foot ? (v >= 0 ? zero - fs * 0.55 : zero + fs * 1.25) : v >= 0 ? y - fs * 0.45 : y + fs * 1.15 };
       words.push(label(c, texts[i], at.x, at.y, { anchor: "middle", weight: near ? 600 : 400, fill: foot ? inkOn(fill) : near ? c.ink.ink : c.ink.ink2 }));
       take(c, texts[i], at.x, at.y, { anchor: "middle", weight: 600 });
@@ -353,6 +353,7 @@ function paint(c: Ctx, plan: Plan, endNames: boolean): boolean {
       const tone = solo || row.s < 0 ? c.ink.ink : strokeOf(row.s);
       overlay.push(el("path", { d: curve(straight, false), fill: "none", stroke: tone, "stroke-width": c.hair * 2, "stroke-dasharray": trend.line ? `${r2(c.base * 0.5)} ${r2(c.base * 0.33)}` : undefined, "stroke-linejoin": "round" }));
       c.paths.push(straight);
+      c.trends.push({ name: row.s < 0 ? t("Total") : P.series[row.s].name, text: trend.text, equation: trend.equation, meaning: trend.meaning });
       if (!spec.equation) continue;
       const w = c.measure(trend.text, fs, 600);
       const h = fs * 1.35;

@@ -59,5 +59,5 @@ export function sampleRows(ds: Dataset, most = 60): Dataset {
   const step = ds.rowCount / most;
   const rows = Array.from({ length: most }, (_, i) => Math.floor(i * step));
   const pick = <T,>(list: T[]) => rows.map((r) => list[r]);
-  return { ...ds, rowCount: most, columns: ds.columns.map((c) => ({ ...c, raw: pick(c.raw), keys: c.keys && pick(c.keys), num: pick(c.num), time: pick(c.time) })) };
+  return { ...ds, rowCount: most, at: pick(ds.at), columns: ds.columns.map((c) => ({ ...c, raw: pick(c.raw), keys: c.keys && pick(c.keys), num: pick(c.num), time: pick(c.time) })) };
 }

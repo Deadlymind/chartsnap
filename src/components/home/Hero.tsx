@@ -4,11 +4,10 @@ import { useEffect, useMemo, useState, type CSSProperties, type KeyboardEvent } 
 import { t } from "@/i18n";
 import { draw, readDoc, textScaleFor } from "@/lib/chart/draw";
 import { rankFits } from "@/lib/chart/fits";
-import { chartTypeName } from "@/lib/chart/presentation";
 import { handOver } from "@/lib/chart/storage";
 import { switchType } from "@/lib/chart/switch";
 import { thumbnail } from "@/lib/chart/thumb";
-import type { Dataset } from "@/lib/chart/types";
+import { CHART_TYPES, type Dataset } from "@/lib/chart/types";
 import { useLocale } from "@/use-locale";
 import { ChartView } from "../chart/ChartView";
 import { useMeasure } from "../chart/measure";
@@ -28,8 +27,10 @@ export function Hero() {
   const { doc, changed, setValue, setType, tell, reset } = useDesk();
   const lang = useLocale();
   const measure = useMeasure();
-  const [frame, size] = useSize<HTMLDivElement>({ width: 1088, height: 470 });
+  const [frame, size] = useSize<HTMLDivElement>({ width: 1036, height: 470 });
+  /** The end of the axis while a bar is pulled: the scale stands still under the pointer. */
   const [held, setHeld] = useState<number | null>(null);
+  const [near, setNear] = useState<number | null>(null);
   const [said, setSaid] = useState("");
 
   const reading = useMemo(() => readDoc(doc, lang), [doc, lang]);
@@ -50,6 +51,7 @@ export function Hero() {
         textScale: textScaleFor(size.width, size.height, size.width < 600 ? 12.5 : 15),
         grid: type === "column" || type === "bar" ? "none" : "auto",
         labels: "on",
+        labelAt: "foot",
         ...(type === "donut" ? {} : { axisMin: 0, axisMax: top }),
       }),
     [reading, measure, size, top, type],
@@ -115,7 +117,11 @@ export function Hero() {
                         value={text}
                         aria-label={`${sales.name}, ${month}`}
                         aria-invalid={sales.num[row] === null && text.trim() !== "" ? true : undefined}
-                        onFocus={(event) => event.currentTarget.select()}
+                        onFocus={(event) => {
+                          event.currentTarget.select();
+                          setNear(row);
+                        }}
+                        onBlur={() => setNear(null)}
                         onChange={(event) => setValue(row, event.currentTarget.value)}
                         onKeyDown={(event) => nudge(event, row)}
                       />
@@ -138,7 +144,21 @@ export function Hero() {
 
         <div className="picture" ref={frame}>
           <ChartView scene={scene} font="franklin" motion={held === null ? 260 : 0}>
-            {type === "donut" ? null : <Grips scene={scene} onStart={() => setHeld(scene.axis?.max ?? top)} onPull={(row, value) => setValue(row, String(value))} onEnd={() => setHeld(null)} />}
+            {type === "donut" ? null : (
+              <Grips
+                scene={scene}
+                near={near}
+                onStart={(row) => {
+                  setHeld(scene.axis?.max ?? top);
+                  setNear(row);
+                }}
+                onPull={(row, value) => setValue(row, String(value))}
+                onEnd={() => {
+                  setHeld(null);
+                  setNear(null);
+                }}
+              />
+            )}
           </ChartView>
         </div>
 
@@ -149,16 +169,16 @@ export function Hero() {
               <label key={kind}>
                 <input type="radio" name="kind" value={kind} checked={type === kind} onChange={() => setType(kind)} />
                 <span className="thumb" dangerouslySetInnerHTML={thumbs[i]} />
-                <span translate="no">{chartTypeName(kind)}</span>
+                <span translate="no">{t(CHART_TYPES.find((item) => item.id === kind)?.label ?? kind)}</span>
               </label>
             ))}
           </fieldset>
-          <p className="fit" translate="no">
-            {fits.find((fit) => fit.type === type)?.reason}
-          </p>
           <Link href="/editor/" className="btn" onClick={() => handOver(doc)}>
             Open this in the editor
           </Link>
+          <p className="fit" translate="no">
+            {fits.find((fit) => fit.type === type)?.reason}
+          </p>
         </div>
 
         <div className="also">

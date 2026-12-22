@@ -2,7 +2,8 @@ import { t } from "@/i18n";
 import { formatValue, stepDecimals, type Scale } from "../format";
 import { accentColor, quietColor, quietLine, seriesColors } from "../palettes";
 import { el, textEl, type Measure, type SvgNode } from "../svg";
-import { MAX_SIDE, MIN_HEIGHT, MIN_WIDTH, type ChartSpec, type Column, type ColumnType, type Dataset, type FontId } from "../types";
+import type { Trend } from "../trend";
+import { MAX_SIDE, MIN_HEIGHT, MIN_WIDTH, SINGLE_SERIES, type ChartSpec, type Column, type ColumnType, type Dataset, type FontId } from "../types";
 import { clamp, type Mark, type Pt, type Rect } from "./shapes";
 
 /** What the tooltip shows for one hover target. */
@@ -31,9 +32,13 @@ export interface Scene {
   marks: Mark[];
   axis: ValueAxis | null;
   /** Where the title and the free notes stand, so they can be picked up on the page. */
-  title: Rect | null;
+  title: (Rect & { size: number }) | null;
   notes: ({ id: string } & Rect)[];
   plot: Rect | null;
+  /** What the trend lines say, for the panel that sets them. */
+  trends: (Pick<Trend, "text" | "equation" | "meaning"> & { name: string })[];
+  /** The plotted columns with the colours they have outside of a story. */
+  series: { col: number; name: string; color: string }[];
   warnings: string[];
   /** The plotted values as a table, for the accessible data view. */
   table: { head: string[]; rows: string[][] };
@@ -97,12 +102,13 @@ export interface Ctx {
   hits: Hit[];
   marks: Mark[];
   axis: ValueAxis | null;
-  title: Rect | null;
-  notes: ({ id: string } & Rect)[];
+  title: Scene["title"];
+  notes: Scene["notes"];
   plot: Rect | null;
+  trends: Scene["trends"];
   /** Boxes of the words already on the chart, so that later ones keep clear of them. */
   taken: Rect[];
-  /** Trend lines, which words keep clear of as well. */
+  /** Trend lines and reference lines, which words keep clear of as well. */
   paths: Pt[][];
   warnings: string[];
   /** Drawn in order, on top of the background. */
@@ -136,6 +142,7 @@ export function makeCtx(ds: Dataset, spec: ChartSpec, measure: Measure): Ctx {
     title: null,
     notes: [],
     plot: null,
+    trends: [],
     taken: [],
     paths: [],
     warnings: [],
@@ -148,6 +155,7 @@ export function startOver(c: Ctx, warnings: number): void {
   c.hits.length = 0;
   c.marks.length = 0;
   c.notes.length = 0;
+  c.trends.length = 0;
   c.taken.length = 0;
   c.paths.length = 0;
   c.out.length = 0;
@@ -215,7 +223,8 @@ export function prepare(c: Ctx, sortable: boolean): Prepared {
   const { ds, spec } = c;
   const xCol = spec.x !== null ? (ds.columns[spec.x] ?? null) : null;
   const plottable = ds.columns.filter((col) => col.type === "number" && col.index !== xCol?.index);
-  const cols = spec.series.map((i) => plottable.find((col) => col.index === i)).filter((col): col is Column => !!col);
+  const chosen = spec.series.map((i) => plottable.find((col) => col.index === i)).filter((col): col is Column => !!col);
+  const cols = SINGLE_SERIES.includes(spec.type) ? chosen.slice(0, 1) : chosen;
   let rows = Array.from({ length: ds.rowCount }, (_, i) => i);
   if (sortable && spec.sort !== "none" && cols.length > 0) {
     const total = (r: number) => cols.reduce((sum, col) => sum + (col.num[r] ?? 0), 0);

@@ -16,6 +16,18 @@ export function blankDoc(): ChartDoc {
   };
 }
 
+const readings: { data: DataState; ds: Dataset }[] = [];
+
+/** The table as columns. The last two readings are kept, because dragging a slider asks for the same one every time. */
+export function datasetOf(data: DataState): Dataset {
+  const known = readings.find((reading) => reading.data === data);
+  if (known) return known.ds;
+  const ds = buildDataset(data);
+  readings.unshift({ data, ds });
+  readings.length = Math.min(readings.length, 2);
+  return ds;
+}
+
 /** If none of the chosen series is a number column any more, fall back to a sensible pick. */
 export function healSpec(spec: ChartSpec, ds: Dataset): ChartSpec {
   const numeric = ds.columns.filter((c) => c.type === "number");

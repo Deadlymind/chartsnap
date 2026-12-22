@@ -66,8 +66,10 @@ export function annotate(c: Ctx, m: AnnotationMap): AnnotationLayers {
     });
     layers.over.push(...flag(c, text, clearest(c, boxes), bold));
   };
-  const line = (x1: number, y1: number, x2: number, y2: number, solid = false) =>
+  const line = (x1: number, y1: number, x2: number, y2: number, solid = false) => {
+    c.paths.push([{ x: x1, y: y1 }, { x: x2, y: y2 }]);
     layers.lines.push(el("line", { x1, y1, x2, y2, stroke: c.ink.ink, "stroke-width": c.hair * (solid ? 2 : 1.5), "stroke-dasharray": solid ? undefined : dash }));
+  };
 
   for (const a of c.spec.annotations) {
     if (a.kind === "note") {

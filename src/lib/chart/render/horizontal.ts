@@ -148,8 +148,10 @@ export function drawHorizontal(c: Ctx, P: Prepared): void {
       if (labelTips && (barH + gap >= fs * 1.05 || (slots === 1 && band >= fs * 0.9))) {
         const near = !c.spot || inFocus(c, series.col.index, P.categories[i]);
         const anchor = v >= 0 ? "start" : "end";
-        const at = { x: v >= 0 ? x + fs * 0.4 : x - fs * 0.4, y: y + barH / 2 + fs * 0.35 };
-        words.push(label(c, texts[s][i], at.x, at.y, { anchor, weight: near ? 600 : 400, fill: near ? c.ink.ink : c.ink.ink2 }));
+        const inside = spec.labelAt === "foot" && barH >= fs * 1.25 && c.measure(texts[s][i], fs, 600) <= box.w - fs;
+        const from = inside ? zero : x;
+        const at = { x: v >= 0 ? from + fs * 0.45 : from - fs * 0.45, y: y + barH / 2 + fs * 0.35 };
+        words.push(label(c, texts[s][i], at.x, at.y, { anchor, weight: near ? 600 : 400, fill: inside ? inkOn(fill) : near ? c.ink.ink : c.ink.ink2 }));
         take(c, texts[s][i], at.x, at.y, { anchor, weight: 600 });
       }
     }

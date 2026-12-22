@@ -90,21 +90,30 @@ export function parseDelimited(text: string, delimiter = detectDelimiter(text), 
   return tidy ? tidyGrid(rows) : rows;
 }
 
-/** Drops empty rows and trailing empty columns, and pads every row to the same width. */
-export function tidyGrid(rows: string[][]): string[][] {
-  const kept = rows.filter((r) => r.some((c) => c.trim() !== "")).slice(0, MAX_ROWS + 1);
-  let width = 0;
-  for (const r of kept) {
-    for (let c = r.length - 1; c >= width; c--) {
+export interface Trimmed {
+  rows: string[][];
+  /** Rows and columns with something in them, before the limits. */
+  total: number;
+  wide: number;
+}
+
+/** Drops empty rows and trailing empty columns, pads every row to the same width and stops at the limits. */
+export function trimGrid(rows: string[][]): Trimmed {
+  const filled = rows.filter((r) => r.some((c) => c.trim() !== ""));
+  let wide = 0;
+  for (const r of filled) {
+    for (let c = r.length - 1; c >= wide; c--) {
       if (r[c].trim() !== "") {
-        width = c + 1;
+        wide = c + 1;
         break;
       }
     }
   }
-  width = Math.min(width, MAX_COLS);
-  return kept.map((r) => Array.from({ length: width }, (_, c) => (r[c] ?? "").trim()));
+  const width = Math.min(wide, MAX_COLS);
+  return { rows: filled.slice(0, MAX_ROWS + 1).map((r) => Array.from({ length: width }, (_, c) => (r[c] ?? "").trim())), total: filled.length, wide };
 }
+
+export const tidyGrid = (rows: string[][]): string[][] => trimGrid(rows).rows;
 
 /* ------------------------------------------------------------------ numbers */
 
@@ -491,6 +500,7 @@ export function buildDataset(data: DataState, display = data.cells): Dataset {
     columns: columns.map((col) => ({ ...col, raw: pick(col.raw), keys: col.keys && pick(col.keys), num: pick(col.num), time: pick(col.time) })),
     rowCount: rows.length,
     totalRows: body.length,
+    at: pick(indices),
     decimal,
     dateOrder: orders,
   };

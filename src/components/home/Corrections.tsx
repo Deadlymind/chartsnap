@@ -12,7 +12,7 @@ import { Slider } from "../ui/Slider";
 import { TiltedPie, useTilted } from "./TiltedPie";
 import "./corrections.css";
 
-const print = (v: number, digits = 1) => v.toLocaleString(undefined, { maximumFractionDigits: digits, minimumFractionDigits: digits });
+const print = (v: number, lang: string, digits = 1) => v.toLocaleString(lang, { maximumFractionDigits: digits, minimumFractionDigits: digits });
 const percent = (share: number) => (share * 100).toFixed(0) + "%";
 
 /** A chart on paper with a word above it that says which version this is. */
@@ -27,7 +27,7 @@ function Print({ label, children, wrong = false }: { label: string; children: Re
 
 /** An axis that starts wherever the author likes. */
 function CutAxis() {
-  useLocale();
+  const lang = useLocale();
   const [start, setStart] = useState(70);
   const seen = seenRatio(TEAPOTS.old, TEAPOTS.new, start);
   const real = TEAPOTS.new / TEAPOTS.old;
@@ -42,8 +42,8 @@ function CutAxis() {
         <h3>The axis that starts at 70</h3>
         <p translate="no">
           {start === 0
-            ? t("From zero, the new bar is as much taller as the numbers say: {real} times. That is the honest chart.", { real: print(real, 2) })
-            : t("The new bar looks {seen} times as tall as the old one. The numbers say {real} times.", { seen: print(seen), real: print(real, 2) })}
+            ? t("From zero, the new bar is as much taller as the numbers say: {real} times. That is the honest chart.", { real: print(real, lang, 2) })
+            : t("The new bar looks {seen} times as tall as the old one. The numbers say {real} times.", { seen: print(seen, lang), real: print(real, lang, 2) })}
         </p>
         <Slider label={t("The axis starts at")} value={start} min={0} max={70} unit="%" onChange={setStart} />
       </div>

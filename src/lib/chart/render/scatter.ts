@@ -1,6 +1,6 @@
 import { t } from "@/i18n";
 import { dateText, dateTicks } from "../dates";
-import type { Scale } from "../format";
+import { snugScale, type Scale } from "../format";
 import { parseDate, parseNumber } from "../parse";
 import { extent } from "../stats";
 import { el, truncate, type SvgNode } from "../svg";
@@ -84,7 +84,7 @@ export function drawScatter(c: Ctx, P: Prepared): void {
     xScale = { min: xMin, max: last, step: 1, ticks: dates.ticks };
     xTickText = dates.ticks.map(dates.text);
   } else {
-    xScale = scaleFor(xMin, xMax, false, xTarget);
+    xScale = snugScale(scaleFor(xMin, xMax, false, xTarget), xMin, xMax);
     xTickText = xScale.ticks.map((v) => fmtTick(c, v, xScale, xUnit));
   }
 
@@ -109,6 +109,8 @@ export function drawScatter(c: Ctx, P: Prepared): void {
   const axis = valueAxis(c, { frame: fr.plot, plot, scale: yScale, texts: yTicks, title: yTitle, y: py, side: "left", lines: showH });
   const grid = [...axis.grid];
   const axes = [...axis.words];
+  // On their lines the numbers of the axis stand in the way of names.
+  if (on) yTicks.forEach((text, i) => take(c, text, fr.plot.x, py(yScale.ticks[i]) - fs * 0.34));
   let lastRight = -Infinity;
   xScale.ticks.forEach((v, i) => {
     const x = px(v);
@@ -161,6 +163,7 @@ export function drawScatter(c: Ctx, P: Prepared): void {
       const tone = P.series.length === 1 ? c.ink.ink : toneOf(c, P, s, null);
       overlay.push(el("path", { d: `M${path.map((p) => `${r2(p.x)} ${r2(p.y)}`).join("L")}`, fill: "none", stroke: tone, "stroke-width": c.hair * 2, "stroke-dasharray": trend.line ? `${r2(c.base * 0.5)} ${r2(c.base * 0.33)}` : undefined, "stroke-linejoin": "round" }));
       c.paths.push(path);
+      c.trends.push({ name: series.name, text: trend.text, equation: trend.equation, meaning: trend.meaning });
       if (!spec.equation) return;
       const w = c.measure(trend.text, fs, 600);
       const h = fs * 1.35;
@@ -168,8 +171,8 @@ export function drawScatter(c: Ctx, P: Prepared): void {
       const boxes = Array.from({ length: 24 }, (_, k) => {
         const share = 1 - k / 24;
         const p = path.length === 2 ? { x: path[0].x + (path[1].x - path[0].x) * share, y: path[0].y + (path[1].y - path[0].y) * share } : path[Math.round((path.length - 1) * share)];
-        return [0.9, 0.5, 0.1].flatMap((part) => {
-          const x = clamp(p.x - w * part, plot.x, Math.max(plot.x, plot.x + plot.w - w));
+        return [1, 0.5, 0].flatMap((part) => {
+          const x = clamp(p.x - w * part + fs * (0.5 - part), plot.x, Math.max(plot.x, plot.x + plot.w - w));
           return [{ x, y: p.y - h - fs * 0.5, w, h }, { x, y: p.y + fs * 0.6, w, h }];
         });
       }).flat().filter((box) => box.y > plot.y - fs && box.y + h < plot.y + plot.h - fs * 0.5);
@@ -193,12 +196,17 @@ export function drawScatter(c: Ctx, P: Prepared): void {
         { x: x - r - fs * 0.35 - w, y: y - h / 2, w, h },
         { x: x - w / 2, y: y - r - h - fs * 0.15, w, h },
         { x: x - w / 2, y: y + r + fs * 0.15, w, h },
+        // Beside a slanting line only the corners are free.
+        { x: x + r * 0.8, y: y - r - h, w, h },
+        { x: x - r * 0.8 - w, y: y + r, w, h },
+        { x: x + r * 0.8, y: y + r, w, h },
+        { x: x - r * 0.8 - w, y: y - r - h, w, h },
       ].filter((box) => box.x >= fr.plot.x && box.x + w <= c.W - c.pad * 0.5);
       if (boxes.length === 0) continue;
       const box = clearest(c, boxes);
       // On a crowded chart a missing name is better than two on top of each other.
       if (spec.labels === "auto" && !near && crowding(c, box) > 0.5) continue;
-      if (spec.labels === "auto" && dots.length > 14 && crowding(c, box) > 0.9) continue;
+      if (spec.labels === "auto" && crowding(c, box) > (dots.length > 14 ? 0.9 : 1.3)) continue;
       words.push(label(c, name, box.x, box.y + h / 2 + fs * 0.35, { weight, fill: near ? c.ink.ink : c.ink.ink2 }));
       take(c, name, box.x, box.y + h / 2 + fs * 0.35, { weight });
     }

@@ -66,6 +66,8 @@ export interface Dataset {
   rowCount: number;
   /** Rows before filters were applied. */
   totalRows: number;
+  /** Where each row stands in the table, counted from its first line. */
+  at: number[];
   decimal: "dot" | "comma";
   /** How 03/04/2025 is read, per column. Typed dates are read the same way. */
   dateOrder: ("dmy" | "mdy")[];
@@ -212,6 +214,8 @@ export interface ChartSpec {
   grid: "auto" | "none" | "horizontal" | "vertical" | "both";
   legend: "auto" | "top" | "bottom" | "right" | "none";
   labels: "auto" | "on" | "off";
+  /** The value of a bar stands at its end, or inside at its foot. */
+  labelAt: "end" | "foot";
   number: NumberFormat;
   annotations: Annotation[];
 }
@@ -231,6 +235,7 @@ export const SIZE_PRESETS: { id: string; label: string; hint: string; width: num
   { id: "square", label: "Square post", hint: "1080 × 1080", width: 1080, height: 1080 },
   { id: "blog", label: "Wide blog", hint: "1200 × 630", width: 1200, height: 630 },
   { id: "a4half", label: "A4 half page", hint: "1240 × 874", width: 1240, height: 874 },
+  { id: "story", label: "Phone story", hint: "1080 × 1920", width: 1080, height: 1920 },
   { id: "custom", label: "Custom", hint: "any size", width: 960, height: 600 },
 ];
 
@@ -316,6 +321,7 @@ export function defaultSpec(): ChartSpec {
     grid: "auto",
     legend: "auto",
     labels: "auto",
+    labelAt: "end",
     number: { decimals: "auto", separators: "1,234.5", prefix: "", suffix: "", compact: "auto" },
     annotations: [],
   };

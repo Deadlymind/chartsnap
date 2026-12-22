@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
+import { Editor } from "@/components/editor/Editor";
 import { Header } from "@/components/shell/Header";
-import { FitChart } from "@/components/chart/FitChart";
-import { SAMPLES, sampleDoc } from "@/lib/chart/samples";
 
 export const metadata: Metadata = {
   title: "Chart maker",
@@ -13,12 +12,7 @@ export default function EditorPage() {
   return (
     <>
       <Header />
-      <main id="main">
-        <h1 className="sr">ChartSnap chart maker</h1>
-        <div style={{ height: 600 }}>
-          <FitChart doc={sampleDoc(SAMPLES[0])} start={{ width: 1200, height: 600 }} readable />
-        </div>
-      </main>
+      <Editor />
     </>
   );
 }

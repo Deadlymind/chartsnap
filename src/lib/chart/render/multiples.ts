@@ -2,6 +2,7 @@ import { labelsInOrder } from "../calendar";
 import { snugScale } from "../format";
 import { extent } from "../stats";
 import { el, truncate, type SvgNode } from "../svg";
+import { annotate } from "./annotate";
 import { scaleFor, softZero } from "./axis";
 import { addHit, addMark, fmtFull, fmtTick, label, layer, toneOf, unitOf, type Ctx, type Prepared } from "./context";
 import { frame } from "./frame";
@@ -138,5 +139,6 @@ export function drawMultiples(c: Ctx, P: Prepared): void {
     }
   });
 
-  c.out.push(layer("frame", fr.nodes), layer("grid", grid), layer("grid", back), layer("marks", marks), layer("words", words), layer("targets", targets));
+  const notes = annotate(c, { plot: c.plot ?? fr.plot });
+  c.out.push(layer("frame", fr.nodes), layer("grid", grid), layer("grid", back), layer("marks", marks), layer("words", [...words, ...notes.over]), layer("targets", targets));
 }

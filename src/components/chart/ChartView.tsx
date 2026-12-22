@@ -1,7 +1,7 @@
 "use client";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { svgInteractive } from "@/lib/chart/export";
-import type { Hit, Scene } from "@/lib/chart/render";
+import type { Hit, Pt, Scene } from "@/lib/chart/render";
 import type { FontId } from "@/lib/chart/types";
 import { Mover } from "./mover";
 import "./chart.css";
@@ -14,8 +14,12 @@ interface Props {
   font: FontId;
   /** Milliseconds for the way to the next drawing, or 0 to change at once. */
   motion?: number;
+  /** The marks only move when one of these changes. Without it, every new drawing moves them. */
+  moves?: readonly unknown[];
   /** Show values on hover and with the arrow keys. */
   readable?: boolean;
+  /** A click with the mouse, or Enter on a value that is being read. `add` is true with Shift held down. */
+  onPick?: (place: Pt, add: boolean) => void;
   className?: string;
   /** Drawn above the chart, in its coordinates. */
   children?: ReactNode;
@@ -32,11 +36,11 @@ interface Shown {
 /** What the reader hears for one value. */
 const spoken = (hit: Hit) => `${hit.title}: ${hit.rows.map((row) => (row.label ? `${row.label} ${row.value}` : row.value)).join(", ")}`;
 
-export function ChartView({ scene, font, motion = 0, readable = true, className = "", children }: Props) {
+export function ChartView({ scene, font, motion = 0, moves, readable = true, onPick, className = "", children }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const layer = useRef<SVGGElement>(null);
   const mover = useRef<Mover | null>(null);
-  const drawn = useRef<Scene | null>(null);
+  const drawn = useRef<{ scene: Scene; moves: readonly unknown[] | undefined } | null>(null);
   const [shown, setShown] = useState<Shown | null>(null);
   const html = useMemo(() => ({ __html: svgInteractive(scene) }), [scene]);
 
@@ -49,11 +53,15 @@ export function ChartView({ scene, font, motion = 0, readable = true, className 
     };
   }, []);
   useBrowserLayout(() => {
-    if (drawn.current === scene) return;
-    if (motion > 0 && drawn.current) mover.current?.move(scene.marks, motion);
+    const before = drawn.current;
+    if (before?.scene === scene) return;
+    // A chart that only got another size is simply there: the window moved, not the data.
+    const same = before?.scene.width === scene.width && before.scene.height === scene.height;
+    const meant = !moves || !!before?.moves?.some((value, i) => value !== moves[i]);
+    if (motion > 0 && same && meant) mover.current?.move(scene.marks, motion);
     else mover.current?.place(scene.marks);
-    drawn.current = scene;
-  }, [scene, motion]);
+    drawn.current = { scene, moves };
+  }, [scene, motion, moves]);
 
   const hit = shown ? scene.hits[shown.index] : undefined;
 
@@ -71,12 +79,30 @@ export function ChartView({ scene, font, motion = 0, readable = true, className 
     if (event.pointerType === "mouse") setShown(null);
   };
 
+  /** Pixels on the page to the chart's own. */
+  const placeOf = (x: number, y: number): Pt => {
+    const box = host.current?.getBoundingClientRect();
+    return box ? { x: (x / box.width) * scene.width, y: (y / box.height) * scene.height } : { x: 0, y: 0 };
+  };
+
+  const click = (event: MouseEvent<HTMLDivElement>) => {
+    const box = host.current?.getBoundingClientRect();
+    // A finger reads values. Only a pointer that can hover also picks marks.
+    if (!onPick || !box || (event.nativeEvent as globalThis.PointerEvent).pointerType === "touch" || !(event.target as Element).closest(".chart-drawing")) return;
+    onPick(placeOf(event.clientX - box.left, event.clientY - box.top), event.shiftKey);
+  };
+
   const walk = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!readable || event.target !== event.currentTarget || scene.hits.length === 0 || event.ctrlKey || event.metaKey || event.altKey) return;
     const step = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 0;
     if (event.key === "Escape" && shown) {
       event.stopPropagation();
       setShown(null);
+      return;
+    }
+    if (event.key === "Enter" && shown && onPick) {
+      event.preventDefault();
+      onPick(placeOf(shown.x, shown.y), event.shiftKey);
       return;
     }
     if (step === 0) return;
@@ -97,6 +123,8 @@ export function ChartView({ scene, font, motion = 0, readable = true, className 
       className={`chart ${className}`}
       data-font={font}
       data-user-content=""
+      data-picks={onPick ? "" : undefined}
+      onClick={onPick ? click : undefined}
       {...(readable
         ? { tabIndex: 0, role: "group", "aria-label": scene.summary, onKeyDown: walk, onPointerMove: point, onPointerDown: point, onPointerLeave: leave, onBlur: () => setShown(null) }
         : {})}

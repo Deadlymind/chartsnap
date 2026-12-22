@@ -1,4 +1,5 @@
 /** House styles: the look of a chart without its data, to use again, to keep, and to pass on as a file. */
+import { kept } from "../kept";
 import { FONTS } from "./render/context";
 import { PALETTES } from "./palettes";
 import { defaultSpec, uid, LEGACY_LOOK, type ChartSpec } from "./types";
@@ -20,6 +21,7 @@ const LOOK_KEYS = [
   "ownColors",
   "grid",
   "legend",
+  "labelAt",
 ] as const satisfies readonly (keyof ChartSpec)[];
 
 export type Look = Pick<ChartSpec, (typeof LOOK_KEYS)[number]>;
@@ -71,6 +73,7 @@ const CHECKS: Record<keyof Look, (v: unknown) => boolean> = {
   ownColors: (v) => Array.isArray(v) && v.length <= 12 && v.every(isHex),
   grid: oneOf("auto", "none", "horizontal", "vertical", "both"),
   legend: oneOf("auto", "top", "bottom", "right", "none"),
+  labelAt: oneOf("end", "foot"),
 };
 
 /** Reads a look from anywhere, keeping what makes sense and filling the rest with the desk's own. */
@@ -122,6 +125,9 @@ export function loadStyles(): HouseStyle[] {
   }
 }
 
+/** The visitor's own styles, for components that show them. */
+export const ownStyles = kept(KEY, loadStyles);
+
 export function storeStyles(styles: HouseStyle[]): boolean {
   try {
     if (styles.length === 0) window.localStorage.removeItem(KEY);
@@ -129,5 +135,7 @@ export function storeStyles(styles: HouseStyle[]): boolean {
     return true;
   } catch {
     return false;
+  } finally {
+    ownStyles.changed();
   }
 }

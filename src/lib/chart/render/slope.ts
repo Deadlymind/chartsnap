@@ -62,11 +62,17 @@ export function drawSlope(c: Ctx, P: Prepared): void {
   const col = overTime ? null : last.col;
   const textOf = (m: Move, v: number) => fmtData(c, v, col ?? P.series.find((s) => s.col.index === m.col)?.col ?? null);
   const weightOf = (m: Move) => (m.near ? 600 : 400);
-  const nameW = plot.w * 0.24;
-  const names = moves.map((m) => truncate(m.name, nameW, fs, weightOf(m), c.measure));
   const space = fs * 0.55;
-  const leftW = Math.max(...moves.map((m, i) => c.measure(names[i], fs, weightOf(m)) + space + c.measure(textOf(m, m.from), fs, weightOf(m))));
-  const rightW = Math.max(...moves.map((m, i) => c.measure(names[i], fs, weightOf(m)) + space + c.measure(textOf(m, m.to), fs, weightOf(m))));
+  const valueW = (value: (m: Move) => number) => Math.max(...moves.map((m) => c.measure(textOf(m, value(m)), fs, weightOf(m))));
+  const [fromW, toW] = [valueW((m) => m.from), valueW((m) => m.to)];
+  const namesFor = (share: number) => moves.map((m) => truncate(m.name, plot.w * share, fs, weightOf(m), c.measure));
+  const widest = (names: string[]) => Math.max(...moves.map((m, i) => c.measure(names[i], fs, weightOf(m)))) + space;
+  let names = namesFor(0.24);
+  // On a narrow chart the names stand only at the end of the lines, where they are read first.
+  const both = plot.w - fromW - toW - widest(names) * 2 - fs * 2.2 > plot.w * 0.36;
+  if (!both) names = namesFor(0.36);
+  const leftW = fromW + (both ? widest(names) : 0);
+  const rightW = toW + widest(names);
   const x0 = plot.x + leftW + fs * 1.1;
   const x1 = Math.max(x0 + 20, plot.x + plot.w - rightW - fs * 1.1);
   const head = fs * 2.4;
@@ -84,9 +90,16 @@ export function drawSlope(c: Ctx, P: Prepared): void {
 
   const grid: SvgNode[] = [x0, x1].map((x) => el("line", { x1: x, y1: plot.y - fs * 0.6, x2: x, y2: plot.y + plot.h, stroke: c.ink.axis, "stroke-width": c.hair }));
   const headY = plot.y - fs * 1.1;
-  const headFit = (x1 - x0) / 2 + Math.min(leftW, rightW);
-  grid.push(label(c, truncate(heads[0], headFit, fs, 700, c.measure), x0, headY, { anchor: "middle", weight: 700, fill: c.ink.ink }));
-  grid.push(label(c, truncate(heads[1], headFit, fs, 700, c.measure), x1, headY, { anchor: "middle", weight: 700, fill: c.ink.ink }));
+  // Each heading stands over its own line as far as its half of the chart allows.
+  const half = (x0 + x1) / 2;
+  [
+    { text: heads[0], x: x0, from: plot.x, to: half - fs * 0.4 },
+    { text: heads[1], x: x1, from: half + fs * 0.4, to: plot.x + plot.w },
+  ].forEach((head) => {
+    const text = truncate(head.text, head.to - head.from, fs, 700, c.measure);
+    const w = c.measure(text, fs, 700);
+    grid.push(label(c, text, clamp(head.x, head.from + w / 2, head.to - w / 2), headY, { anchor: "middle", weight: 700, fill: c.ink.ink }));
+  });
 
   const marks: SvgNode[] = [];
   const words: SvgNode[] = [];
@@ -117,7 +130,7 @@ export function drawSlope(c: Ctx, P: Prepared): void {
     const values = [textOf(m, m.from), textOf(m, m.to)];
     // The number stands next to the line, the name outside of it.
     words.push(label(c, values[0], x0 - fs * 0.7, leftY[i] + fs * 0.35, { anchor: "end", ...ink }));
-    words.push(label(c, names[i], x0 - fs * 0.7 - c.measure(values[0], fs, ink.weight) - space, leftY[i] + fs * 0.35, { anchor: "end", weight: ink.weight, fill: c.ink.ink2 }));
+    if (both) words.push(label(c, names[i], x0 - fs * 0.7 - c.measure(values[0], fs, ink.weight) - space, leftY[i] + fs * 0.35, { anchor: "end", weight: ink.weight, fill: c.ink.ink2 }));
     words.push(label(c, values[1], x1 + fs * 0.7, rightY[i] + fs * 0.35, ink));
     words.push(label(c, names[i], x1 + fs * 0.7 + c.measure(values[1], fs, ink.weight) + space, rightY[i] + fs * 0.35, { weight: ink.weight, fill: c.ink.ink2 }));
   });
