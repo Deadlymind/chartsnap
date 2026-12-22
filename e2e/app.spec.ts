@@ -499,6 +499,36 @@ test.describe("the chart maker", () => {
     expect(problems).toEqual([]);
   });
 
+  test("prints the chart by itself, or its table", async ({ page }) => {
+    /** Which way round each page of a printed document lies. */
+    const pages = async () => [...(await page.pdf({ preferCSSPageSize: true })).toString("latin1").matchAll(/\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)/g)].map(([, width, height]) => (Number(width) > Number(height) ? "wide" : "tall"));
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.goto("/editor/");
+    await settle(page);
+    expect(await pages()).toEqual(["wide"]);
+    await page.emulateMedia({ colorScheme: "dark", media: "print" });
+    // A PDF is called like its chart, and the page gets its own name back.
+    const names = await page.evaluate(() =>
+      ["beforeprint", "afterprint"].map((moment) => {
+        window.dispatchEvent(new Event(moment));
+        return document.title;
+      }),
+    );
+    expect(names[0]).toBe("Umbrella sales");
+    expect(names[1]).toContain("ChartSnap");
+    await expect(page.locator(".paper .chart")).toBeVisible();
+    for (const part of [".top", ".bar", ".kinds-rail", ".data", ".inspector", ".stage-foot", ".dim"]) await expect(page.locator(part).first(), part).toBeHidden();
+    await shoot(page, "chartsnap-print-chart");
+    await page.emulateMedia({ colorScheme: "dark", media: null });
+    await page.getByLabel("Size", { exact: true }).selectOption({ label: "Phone story" });
+    expect(await pages()).toEqual(["tall"]);
+    await page.getByRole("radio", { name: "Data table" }).check();
+    expect(await pages()).toEqual(["tall"]);
+    await page.emulateMedia({ colorScheme: "dark", media: "print" });
+    await expect(page.locator(".table-view td").first()).toHaveCSS("color", "rgb(15, 34, 51)");
+    await shoot(page, "chartsnap-print-table");
+  });
+
   test("changes the paper by its sides, its edge and its presets", async ({ page }) => {
     await page.setViewportSize(sizes.desktop);
     await page.goto("/editor/");

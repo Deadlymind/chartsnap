@@ -34,14 +34,18 @@
     line-height: 1.36;
     letter-spacing: 0;
   }
+  html:lang(ur) .card-text {
+    font-size: 61px;
+  }
   /* Cyrillic letters are wide, and the sentences are long. */
   html:lang(ru) .card-text,
   html:lang(uk) .card-text {
-    font-size: 63px;
-    line-height: 1.12;
+    font-size: 72px;
+    line-height: 1.08;
   }
   html:lang(vi) .card-text {
     line-height: 1.16;
+    letter-spacing: -0.012em;
   }
   html:lang(ja) .card-text,
   html:lang(ko) .card-text,
@@ -49,6 +53,14 @@
     font-size: 74px;
     line-height: 1.2;
     letter-spacing: 0;
+  }
+  html:lang(ko) .card-text {
+    word-break: keep-all;
+  }
+  /* The line ends after a whole word. */
+  html:lang(zh) .card-text {
+    max-width: 9.1em;
+    text-wrap: wrap;
   }
   .card-name {
     position: absolute;

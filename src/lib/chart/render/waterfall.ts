@@ -6,7 +6,7 @@ import { annotate } from "./annotate";
 import { countsWhole, drawNames, gutter, onLines, planNames, scaleFor, valueAxis } from "./axis";
 import { addHit, fmtChange, fmtData, fmtFull, fmtTyped, inFull, label, layer, printed, tickLabels, unitOf, type Ctx, type Prepared } from "./context";
 import { emptyState, frame } from "./frame";
-import { take } from "./placing";
+import { covers, overlap, take } from "./placing";
 import { bar, clamp, type Rect } from "./shapes";
 import { findCategory } from "./stack";
 
@@ -61,6 +61,7 @@ export function drawWaterfall(c: Ctx, P: Prepared): void {
   const marks: SvgNode[] = [];
   const words: SvgNode[] = [];
   const targets: SvgNode[] = [];
+  const values: { i: number; text: string; y: number; weight: number; fill: string; rank: number }[] = [];
   steps.forEach((s, i) => {
     const size = s.to - s.from;
     const own = spec.colors[col.index];
@@ -71,15 +72,12 @@ export function drawWaterfall(c: Ctx, P: Prepared): void {
     c.marks.push({ key: `${col.index}:${s.i < 0 ? -1 : P.rows[s.i]}`, col: col.index, row: s.i < 0 ? -1 : P.rows[s.i], fill, shape: { kind: "box", ...box }, tip: { x: cx(i), y: py(s.to) } });
     if (labels) {
       const text = s.total || (i === 0 && size >= 0) ? fmtData(c, s.to, col) : fmtChange(c, size, col);
-      const weight = s.total || i === 0 || keys?.has(s.name) ? 700 : 600;
-      if (c.measure(text, fs, weight) <= band) {
-        // Losses hang below their start, so their number goes below the bar when there is room.
-        const below = size < 0 && box.y + box.h + fs * 1.3 < plot.y + plot.h;
-        const inside = size < 0 && !below && box.h > fs * 1.5;
-        const y = below ? box.y + box.h + fs * 1.1 : inside ? box.y + box.h - fs * 0.5 : box.y - fs * 0.45;
-        words.push(label(c, text, cx(i), y, { anchor: "middle", weight, fill: inside ? inkOn(fill) : c.ink.ink }));
-        take(c, text, cx(i), y, { anchor: "middle", weight });
-      }
+      const rank = keys?.has(s.name) ? 2 : s.total || i === 0 ? 1 : 0;
+      // Losses hang below their start, so their number goes below the bar when there is room.
+      const below = size < 0 && box.y + box.h + fs * 1.3 < plot.y + plot.h;
+      const inside = size < 0 && !below && box.h > fs * 1.5;
+      const y = below ? box.y + box.h + fs * 1.1 : inside ? box.y + box.h - fs * 0.5 : box.y - fs * 0.45;
+      values.push({ i, text, y, weight: rank > 0 ? 700 : 600, fill: inside ? inkOn(fill) : c.ink.ink, rank });
     }
     const hit = addHit(c, {
       title: s.i < 0 ? s.name : inFull(P, s.i),
@@ -88,6 +86,21 @@ export function drawWaterfall(c: Ctx, P: Prepared): void {
     });
     targets.push(el("rect", { x: plot.x + band * i, y: plot.y, width: band, height: plot.h, fill: "#000000", "fill-opacity": 0, "data-h": hit, "data-hit": 1 }));
   });
+  // The bar that the headline is about has the first word, then the two ends, then whoever still has room.
+  for (const { i, text, y, weight, fill } of values.sort((a, b) => b.rank - a.rank)) {
+    const w = c.measure(text, fs, weight);
+    const rim = fs * 0.2;
+    if (w > band * 2) continue;
+    // A number that is wider than the gap between its neighbours may step aside a little.
+    const aside = Math.max(0, w / 2 + rim + barW / 2 - band) + c.hair;
+    const by = [0, aside, -aside].find((step) => {
+      const place = { x: cx(i) + step - w / 2 - rim, y: y - fs * 0.85, w: w + rim * 2, h: fs * 1.1 };
+      return place.x >= -rim && place.x + place.w <= c.W + rim && !c.taken.some((other) => overlap(other, place) > 0) && ![c.marks[i - 1], c.marks[i + 1]].some((mark) => mark && covers(mark, place) > 0);
+    });
+    if (by === undefined) continue;
+    take(c, text, cx(i) + by, y, { anchor: "middle", weight });
+    words.push(label(c, text, cx(i) + by, y, { anchor: "middle", weight, fill }));
+  }
   const axes = [...axis.words, ...drawNames(c, names, names.labels(cx), plot.y + plot.h, (i) => i >= 0 && (steps[i].total || !!keys?.has(steps[i].name)))];
   if (xTitle) axes.push(label(c, truncate(xTitle, plot.w, fs, 400, c.measure), plot.x + plot.w / 2, plot.y + plot.h + names.height + fs * 1.1, { anchor: "middle" }));
 

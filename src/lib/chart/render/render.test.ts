@@ -6,6 +6,7 @@ import { parseDelimited } from "../parse";
 import { SAMPLES, findSample, sampleDoc } from "../samples";
 import { estimateWidth, serialize, type SvgNode } from "../svg";
 import { CHART_TYPES, SIZE_PRESETS, type ChartDoc, type ChartSpec, type ChartType } from "../types";
+import { overlap } from "./placing";
 
 const paint = (doc: ChartDoc, patch?: Partial<ChartSpec>) => draw(readDoc(doc, "en"), estimateWidth, patch);
 const code = (scene: ReturnType<typeof paint>) => serialize(scene.svg, { interactive: true });
@@ -119,6 +120,21 @@ describe("a drawing", () => {
           expect(left + wide, `${one.id} ${width}x${height} “${node.text}”`).toBeLessThan(width * 1.02);
         }
       }
+    }
+  });
+
+  it("names the amount a narrow waterfall is about, and never sets two numbers on one place", () => {
+    const doc = sample("budget");
+    for (const width of [230, 262, 330, 480, 900]) {
+      const scene = paint(doc, { width, height: 400, margin: 0, textScale: textScaleFor(width, 400, 13) });
+      const numbers = nodes(scene.svg).filter((node) => node.tag === "text" && /^[+−]?£/.test(node.text ?? ""));
+      expect(numbers.map((node) => node.text), `${width} wide`).toContain("−£980");
+      const boxes = numbers.map((node) => {
+        const size = Number(node.attrs["font-size"]);
+        const w = estimateWidth(node.text ?? "", size, Number(node.attrs["font-weight"]));
+        return { x: Number(node.attrs.x) - w / 2, y: Number(node.attrs.y) - size * 0.8, w, h: size };
+      });
+      boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => expect(overlap(a, b)).toBe(0)));
     }
   });
 

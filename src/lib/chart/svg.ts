@@ -74,16 +74,49 @@ export function createMeasure(family: string): Measure {
   };
 }
 
-const characters = (s: string) => typeof Intl.Segmenter === "function"
-  ? Array.from(new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(s), (part) => part.segment)
-  : Array.from(s);
+/** Cuts a text into what a reader sees as letters or as words. */
+function cutter(granularity: "grapheme" | "word") {
+  let segmenter: Intl.Segmenter | undefined;
+  return (text: string): string[] => {
+    if (typeof Intl.Segmenter !== "function") return Array.from(text);
+    segmenter ??= new Intl.Segmenter(undefined, { granularity });
+    return Array.from(segmenter.segment(text), (part) => part.segment);
+  };
+}
+const characters = cutter("grapheme");
+const words = cutter("word");
+
+/** Chinese and Japanese are written without spaces. */
+const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
+/** Particles, endings, closing brackets, commas and stops never begin a line. */
+const CLINGS = /^[\p{Script=Hiragana}ー\p{Pe}\p{Pf}\p{Po}\p{Pd}]/u;
+/** An opening bracket, a sign or a number never ends one. */
+const LEADS = /[\p{Ps}\p{Pi}\p{S}\p{Nd}]$/u;
+
+/** The parts of a line between which it may break, each with what stands before it if it does not. */
+function pieces(line: string): { text: string; gap: string }[] {
+  return line
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .flatMap((word) => {
+      if (!UNSPACED.test(word)) return { text: word, gap: " " };
+      const parts: string[] = [];
+      for (const part of words(word)) {
+        const last = parts.length - 1;
+        if (last >= 0 && (CLINGS.test(part) || LEADS.test(parts[last]))) parts[last] += part;
+        else parts.push(part);
+      }
+      return parts.map((text, i) => ({ text, gap: i === 0 ? " " : "" }));
+    });
+}
 
 /** Greedy word wrap. A word wider than the line, such as a web address, breaks where it has to. */
 export function wrapText(text: string, maxWidth: number, size: number, weight: number, measure: Measure, maxLines = 3): string[] {
   const lines: string[] = [];
   for (const para of text.split(/\n/)) {
     let line = "";
-    for (const word of para.trim().split(/\s+/).filter(Boolean)) {
+    for (const { text: word, gap } of pieces(para)) {
       if (measure(word, size, weight) > maxWidth) {
         if (line) lines.push(line);
         line = "";
@@ -96,7 +129,7 @@ export function wrapText(text: string, maxWidth: number, size: number, weight: n
         }
         continue;
       }
-      const next = line ? `${line} ${word}` : word;
+      const next = line ? line + gap + word : word;
       if (line && measure(next, size, weight) > maxWidth) {
         lines.push(line);
         line = word;

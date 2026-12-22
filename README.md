@@ -16,7 +16,7 @@ The graphics desk of a newspaper, for people who only have a spreadsheet. Paste 
 - **Trends**: a straight line with its equation and R², or a moving average.
 - **House styles.** Fonts, colours, margins, grid and the weight of the headline as one style: save it, use it on the next chart, pass it on as a small file. Six are built in.
 - **Notes on the chart**: lines, ranges, marked points and text, moved with the mouse or the arrow keys.
-- **Files out**: SVG with real text and its font inside, PNG up to four times the size, an image on the clipboard, an HTML embed with tooltips that loads nothing from anywhere, and the cleaned table as CSV. Or send the chart straight to another Loadout app.
+- **Files out**: SVG with real text and its font inside, PNG up to four times the size, a page with nothing but the chart on it for the printer or a PDF, an image on the clipboard, an HTML embed with tooltips that loads nothing from anywhere, and the cleaned table as CSV. Or send the chart straight to another Loadout app.
 - **Readable by everybody.** Bars start at zero, the default colours are safe for colour-blind readers, every chart comes with a written description and a table, and the arrow keys walk through its values.
 
 It works with mouse, touch and keyboard (press `?` for the shortcuts, Ctrl K for all commands), in light and dark, in 20 languages, and without a connection once it has been opened. The chart you were working on is still there on your next visit.

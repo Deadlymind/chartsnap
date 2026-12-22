@@ -29,7 +29,7 @@ export const faqs: { q: string; a: string }[] = [
   },
   {
     q: "What can I export?",
-    a: "SVG with real, editable text for vector tools such as Figma, Illustrator, Inkscape or PowerPoint. PNG at 1x, 2x, 3x or 4x for crisp slides and print. You can copy the image straight to the clipboard, get a self-contained HTML snippet with hover tooltips to embed on a web page, download the cleaned data as CSV, and send the file on to another Loadout app.",
+    a: "SVG with real, editable text for vector tools such as Figma, Illustrator, Inkscape or PowerPoint. PNG at 1x, 2x, 3x or 4x for crisp slides and print. Printing puts nothing but the chart on the page, and your browser can save that as a PDF. You can copy the image straight to the clipboard, get a self-contained HTML snippet with hover tooltips to embed on a web page, download the cleaned data as CSV, and send the file on to another Loadout app.",
   },
   {
     q: "Will the exported file look like the preview?",

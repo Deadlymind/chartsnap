@@ -64,11 +64,9 @@ export function Reader() {
             if (own === null) event.currentTarget.select();
           }}
           onPaste={(event) => {
-            // A table takes the place of the old one, wherever the cursor stands.
+            // A table takes the place of the old one, wherever the cursor stands. The browser can undo it.
             const pasted = event.clipboardData.getData("text/plain");
-            if (own !== null && !/[\t\n\r]/.test(pasted.trim())) return;
-            event.preventDefault();
-            setOwn(pasted);
+            if (own === null || /[\t\n\r]/.test(pasted.trim())) event.currentTarget.select();
             const cut = leftOut(tableOf(pasted));
             if (cut) toast(cut, { id: "cut" });
           }}

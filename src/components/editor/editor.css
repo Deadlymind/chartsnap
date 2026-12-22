@@ -1665,3 +1665,62 @@ body:has(.workspace) .top {
     height: 40px;
   }
 }
+
+/* ------------------------------------------------------------------ on real paper */
+
+/* What lies on the desk is printed by itself: the chart as large as the page, or its table. */
+@media print {
+  body:has(.workspace) .top,
+  .workspace > :not(.stage),
+  .stage > .stage-foot,
+  .paper > :not(.chart),
+  .paper .chart-over {
+    display: none !important;
+  }
+
+  .workspace,
+  .stage,
+  .bench,
+  .proof {
+    position: static;
+    display: block;
+    height: auto;
+    min-height: 0;
+    padding: 0;
+    container-type: normal;
+    background: none;
+    overflow: visible;
+  }
+
+  .bench[data-zoom] .paper {
+    width: min(100%, 98vh * var(--w) / var(--h));
+    background: none;
+  }
+
+  .paper::before {
+    content: none;
+  }
+
+  /* A wide chart turns the page. */
+  .stage[data-wide] {
+    page: wide;
+  }
+
+  .table-view {
+    max-height: none;
+    padding: 0;
+    overflow: visible;
+  }
+
+  .table-view thead th {
+    position: static;
+  }
+
+  .table-view tr {
+    break-inside: avoid;
+  }
+}
+
+@page wide {
+  size: landscape;
+}

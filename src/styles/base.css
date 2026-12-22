@@ -59,6 +59,15 @@ dd {
   line-height: 1.14;
 }
 
+/* Korean breaks between words and Japanese between phrases, not in the middle of either. */
+:root[lang="ko"] {
+  word-break: keep-all;
+}
+
+:root[lang="ja"] {
+  word-break: auto-phrase;
+}
+
 button,
 input,
 select,
@@ -154,6 +163,18 @@ a:hover {
 .skip:focus {
   color: var(--on-blue);
   transform: none;
+}
+
+/* On real paper: dark letters on white. */
+@media print {
+  html {
+    background: none;
+  }
+
+  body {
+    display: block;
+    min-height: 0;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -2,7 +2,8 @@ import { el, type SvgNode } from "../svg";
 import { label, type Ctx, type LabelOptions } from "./context";
 import type { Mark, Pt, Rect } from "./shapes";
 
-const overlap = (a: Rect, b: Rect) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+/** The area that two boxes share. */
+export const overlap = (a: Rect, b: Rect) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
 
 /** True when the straight line from p to q passes through the box. */
 function crosses(box: Rect, p: Pt, q: Pt): boolean {

@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { t } from "@/i18n";
 import { copy, fileName, save, toast } from "@/kit";
 import { embedSnippet, maxPngScale, pngBlob, svgFile } from "@/lib/chart/export";
@@ -34,6 +34,24 @@ export function useExports(scene: Scene, ds: Dataset, font: FontId, title: strin
   const file = (ending: string, scale = 1) => fileName(`${title.slice(0, 74)}${scale > 1 ? `@${scale}x` : ""}`, ending, "chart");
 
   const snippet = useCallback(() => embedSnippet(scene, font), [scene, font]);
+
+  // A page that is printed to a PDF lends the file its name.
+  useEffect(() => {
+    let own = "";
+    const lend = () => {
+      own = document.title;
+      document.title = title;
+    };
+    const back = () => {
+      document.title = own;
+    };
+    window.addEventListener("beforeprint", lend);
+    window.addEventListener("afterprint", back);
+    return () => {
+      window.removeEventListener("beforeprint", lend);
+      window.removeEventListener("afterprint", back);
+    };
+  }, [title]);
 
   /** Makes one file at a time, and explains itself when that does not work out. */
   const run = async (make: () => Promise<[blob: Blob, name: string]>) => {

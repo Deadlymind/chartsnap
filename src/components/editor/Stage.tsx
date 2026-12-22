@@ -96,7 +96,7 @@ export function Stage({ writing, onWriting, onRow, onNote, onPaste, onFile, onSa
   const pencil = title && { left: share(title.under.x, width), top: share(title.under.y, height), width: share(title.under.w, width) };
 
   return (
-    <section className="stage" aria-label="Chart" data-view={empty ? "empty" : view}>
+    <section className="stage" aria-label="Chart" data-view={empty ? "empty" : view} data-wide={(!empty && view === "chart" && width > height) || undefined}>
       {empty ? (
         <div className="blank">
           <h2>Start with a table</h2>

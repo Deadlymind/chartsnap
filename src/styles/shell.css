@@ -126,3 +126,11 @@
 .foot a:hover {
   text-decoration: underline;
 }
+
+/* Paper cannot be pressed. */
+@media print {
+  .top :is(nav, .tools),
+  .foot nav {
+    display: none !important;
+  }
+}

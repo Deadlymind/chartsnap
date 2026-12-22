@@ -254,6 +254,7 @@ export function Editor() {
     { id: "open", title: t("Open file"), group: chart, keys: "mod+o", run: pick, also: "csv excel xlsx" },
     { id: "png", title: t("Download PNG"), group: chart, keys: "mod+e", run: () => void out.png(out.usual), also: "export image" },
     { id: "svg", title: t("Download SVG"), group: chart, run: () => void out.svg(), also: "export vector" },
+    { id: "print", title: t("Print"), group: chart, keys: "mod+p", run: () => window.print(), also: "pdf paper" },
     { id: "headline", title: t("Write the headline"), group: chart, keys: "h", run: takeUpPen },
     { id: "strongest", title: t("Let the numbers write the headline"), group: chart, run: () => set({ story: AUTO_STORY }), when: found.length > 0 },
     { id: "table", title: table.open ? t("Hide the table") : t("Show the table"), group: chart, keys: "d", run: () => setTable((now) => ({ ...now, open: !now.open })) },
