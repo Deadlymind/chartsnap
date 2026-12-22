@@ -167,7 +167,7 @@ function paint(c: Ctx, plan: Plan, endNames: boolean): boolean {
   plot.h = Math.max(20, plot.h - xPlan.height - (xTitle ? fs * 1.9 : 0));
   // Below zero the numbers hang under their bars and points, so the lowest one needs room above the names.
   const hanging = s0.min < 0 && ((labelBars && !atFoot) || labelPoints);
-  const dip = hanging ? clamp(fs * 1.5 - ((plan.lo[0] - s0.min) / (s0.max - s0.min)) * plot.h, 0, plot.h * 0.3) : 0;
+  const dip = hanging ? clamp(fs * 1.75 - ((plan.lo[0] - s0.min) / (s0.max - s0.min)) * plot.h, 0, plot.h * 0.3) : 0;
   plot.h -= dip;
   const under = plot.y + plot.h + dip;
 
@@ -347,8 +347,9 @@ function paint(c: Ctx, plan: Plan, endNames: boolean): boolean {
         const w = c.measure(text, fs, 600);
         const top = topOf(s, i);
         const box = (aside: number, y: number): Rect => ({ x: clamp(cx(i) + aside * fs - w / 2, plot.x, plot.x + plot.w + right - w - 2), y: y - fs * 0.85, w, h: fs * 1.1 });
-        const above = (aside: number, lift = 0) => box(aside, top - fs * (0.65 + lift));
-        const below = (aside: number, drop = 0) => box(aside, top + fs * (1.2 + drop));
+        // As much air below a point as above it, enough for the ring that a point has while it can be pulled.
+        const above = (aside: number, lift = 0) => box(aside, top - fs * (0.72 + lift));
+        const below = (aside: number, drop = 0) => box(aside, top + fs * (1.44 + drop));
         const free = (one: Rect) => one.y + one.h <= under;
         // Where two lines run close together, the number of the upper one stands above and that of the lower one below.
         const gaps = P.series.map((other, o) => (roles[o] === "bar" || other.values[i] === null ? 0 : topOf(o, i) - top)).filter((gapTo) => Math.abs(gapTo) < fs * 2.4);

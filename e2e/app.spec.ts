@@ -512,6 +512,8 @@ test.describe("the chart maker", () => {
     await page.getByRole("button", { name: "Embed code (HTML)" }).click();
     const dialog = page.getByRole("dialog", { name: "Embed this chart" });
     await expect(dialog.getByRole("textbox")).toHaveValue(/<svg/);
+    await expect(dialog.getByRole("button", { name: "Copy code" })).toBeEnabled();
+    await page.waitForTimeout(300);
     await shoot(page, "chartsnap-embed");
     const file = await savedFile(page, () => dialog.getByRole("button", { name: "Download .html" }).click());
     const text = file.bytes.toString("utf8");

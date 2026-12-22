@@ -1349,12 +1349,16 @@ body:has(.workspace) .top {
 
   @container (max-width: 560px) {
     .data-file,
-    .data > header h2 {
+    .data > header :is(h2, p) {
       display: none;
     }
 
     .data > header .btn {
       padding-inline: 9px;
+    }
+
+    .data-fold {
+      margin-inline-start: auto;
     }
   }
 }
