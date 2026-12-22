@@ -50,25 +50,25 @@ export function StylePanel({ spec, onSpec, detectedUnit }: StylePanelProps) {
     <div>
       <Section title="Text">
         <Field label="Title" htmlFor={`${id}-title`} hint="Say what the chart shows, not just what it measures.">
-          <Textarea id={`${id}-title`} rows={2} className="min-h-0 resize-none text-[13px]" value={spec.title} onChange={(e) => onSpec({ title: e.target.value })} />
+          <Textarea dir="auto" id={`${id}-title`} rows={2} className="min-h-0 resize-none text-[13px]" value={spec.title} onChange={(e) => onSpec({ title: e.target.value })} />
         </Field>
         <Field label="Subtitle" htmlFor={`${id}-subtitle`}>
-          <Textarea id={`${id}-subtitle`} rows={2} className="min-h-0 resize-none text-[13px]" value={spec.subtitle} onChange={(e) => onSpec({ subtitle: e.target.value })} />
+          <Textarea dir="auto" id={`${id}-subtitle`} rows={2} className="min-h-0 resize-none text-[13px]" value={spec.subtitle} onChange={(e) => onSpec({ subtitle: e.target.value })} />
         </Field>
         <Field label="Source note" htmlFor={`${id}-source`}>
-          <Input id={`${id}-source`} className="h-8 text-[13px]" value={spec.source} placeholder="Source: …" onChange={(e) => onSpec({ source: e.target.value })} />
+          <Input dir="auto" id={`${id}-source`} className="h-8 text-[13px]" value={spec.source} placeholder="Source: …" onChange={(e) => onSpec({ source: e.target.value })} />
         </Field>
         {hasAxes && (
           <div className="grid grid-cols-2 gap-2">
             <Field label="X axis title" htmlFor={`${id}-x`}>
-              <Input id={`${id}-x`} className="h-8 text-[13px]" value={spec.xTitle} onChange={(e) => onSpec({ xTitle: e.target.value })} />
+              <Input dir="auto" id={`${id}-x`} className="h-8 text-[13px]" value={spec.xTitle} onChange={(e) => onSpec({ xTitle: e.target.value })} />
             </Field>
             <Field label="Y axis title" htmlFor={`${id}-y`}>
-              <Input id={`${id}-y`} className="h-8 text-[13px]" value={spec.yTitle} onChange={(e) => onSpec({ yTitle: e.target.value })} />
+              <Input dir="auto" id={`${id}-y`} className="h-8 text-[13px]" value={spec.yTitle} onChange={(e) => onSpec({ yTitle: e.target.value })} />
             </Field>
             {combo && (
               <Field label="Right axis title" htmlFor={`${id}-y2`} className="col-span-2">
-                <Input id={`${id}-y2`} className="h-8 text-[13px]" value={spec.y2Title} placeholder="Defaults to the line names" onChange={(e) => onSpec({ y2Title: e.target.value })} />
+                <Input dir="auto" id={`${id}-y2`} className="h-8 text-[13px]" value={spec.y2Title} placeholder="Defaults to the line names" onChange={(e) => onSpec({ y2Title: e.target.value })} />
               </Field>
             )}
           </div>
@@ -212,10 +212,10 @@ export function StylePanel({ spec, onSpec, detectedUnit }: StylePanelProps) {
             />
           </Field>
           <Field label="Prefix" htmlFor={`${id}-prefix`}>
-            <Input id={`${id}-prefix`} className="h-8 text-[13px]" value={spec.number.prefix} placeholder={detectedUnit.prefix ? t("From data: {unit}", { unit: detectedUnit.prefix.trim() }) : "$"} onChange={(e) => setNumber({ prefix: e.target.value })} />
+            <Input dir="auto" id={`${id}-prefix`} className="h-8 text-[13px]" value={spec.number.prefix} placeholder={detectedUnit.prefix ? t("From data: {unit}", { unit: detectedUnit.prefix.trim() }) : "$"} onChange={(e) => setNumber({ prefix: e.target.value })} />
           </Field>
           <Field label="Suffix" htmlFor={`${id}-suffix`}>
-            <Input id={`${id}-suffix`} className="h-8 text-[13px]" value={spec.number.suffix} placeholder={detectedUnit.suffix ? t("From data: {unit}", { unit: detectedUnit.suffix.trim() }) : "%"} onChange={(e) => setNumber({ suffix: e.target.value })} />
+            <Input dir="auto" id={`${id}-suffix`} className="h-8 text-[13px]" value={spec.number.suffix} placeholder={detectedUnit.suffix ? t("From data: {unit}", { unit: detectedUnit.suffix.trim() }) : "%"} onChange={(e) => setNumber({ suffix: e.target.value })} />
           </Field>
         </div>
         <Field label="Shorten large numbers" hint={t("{full} becomes {short}. Automatic shortens axis labels from {threshold} and keeps data labels in full.", {

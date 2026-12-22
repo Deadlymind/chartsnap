@@ -1,6 +1,6 @@
 "use client";
 
-import { t } from "@/i18n";
+import { locale, t } from "@/i18n";
 
 import {
   ChartArea,
@@ -101,24 +101,24 @@ export function ChartPanel({ spec, ds, onSpec }: ChartPanelProps) {
     <div>
       <Section title="Chart type">
         <div role="radiogroup" aria-label="Chart type" className="grid grid-cols-4 gap-1.5">
-          {CHART_TYPES.map((t) => {
-            const Icon = ICONS[t.id];
-            const active = t.id === type;
+          {CHART_TYPES.map((item) => {
+            const Icon = ICONS[item.id];
+            const active = item.id === type;
             return (
               <button
-                key={t.id}
+                key={item.id}
                 type="button"
                 role="radio"
                 aria-checked={active}
-                title={t.hint}
-                onClick={() => setType(t.id)}
+                title={item.hint}
+                onClick={() => setType(item.id)}
                 className={cn(
                   "flex min-w-0 flex-col items-center gap-1 rounded-lg [overflow-wrap:anywhere] border px-1 py-2 text-[11px] font-medium outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50",
                   active ? "border-brand bg-brand-soft text-foreground" : "border-border text-muted-foreground hover:bg-muted hover:text-foreground",
                 )}
               >
                 <Icon className={cn("size-5", active && "text-brand")} />
-                {t.label}
+                <span translate="no">{t(item.id === "column" && locale() !== "en" ? "Vertical bars" : item.label)}</span>
               </button>
             );
           })}

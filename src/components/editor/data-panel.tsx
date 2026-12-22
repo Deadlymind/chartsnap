@@ -225,7 +225,7 @@ export function DataPanel({ data, ds, onData, onReplace, onDropColumn, onTranspo
                   return (
                     <th key={c} scope="col" className="min-w-28 border-r border-b bg-muted px-1 py-1 text-left font-normal last:border-r-0">
                       <div className="flex items-center gap-1">
-                        <span className="w-4 shrink-0 text-center font-mono text-[11px] text-muted-foreground">{columnLetter(c)}</span>
+                        <span translate="no" dir="ltr" className="w-4 shrink-0 text-center font-mono text-[11px] text-muted-foreground">{columnLetter(c)}</span>
                         <Pick<ColumnType | "auto">
                           label={`Type of column ${columnLetter(c)}`}
                           className="h-6 flex-1 px-1.5 text-xs"
@@ -319,7 +319,7 @@ export function DataPanel({ data, ds, onData, onReplace, onDropColumn, onTranspo
               {t("Show all {rows}", { rows: rowCount(data.cells.length - bodyStart) })}
             </Button>
           )}
-          <span className="ml-auto text-xs text-muted-foreground tabular">
+          <span translate="no" className="ms-auto text-xs text-muted-foreground tabular">
             {rowCount(ds.totalRows)} × {columnCount(width)}
           </span>
         </div>
@@ -382,13 +382,13 @@ export function DataPanel({ data, ds, onData, onReplace, onDropColumn, onTranspo
               <Button size="icon-sm" variant="ghost" aria-label="Remove filter" onClick={() => onData((d) => ({ ...d, filters: d.filters.filter((x) => x.id !== f.id) }))}>
                 <X />
               </Button>
-              {needsValue && <Input className="col-span-3 h-7 text-[13px]" value={f.value} placeholder="Value" aria-label="Filter value" onChange={(e) => set({ value: e.target.value })} />}
+              {needsValue && <Input className="col-span-3 h-7 text-[13px]" dir="auto" value={f.value} placeholder="Value" aria-label="Filter value" onChange={(e) => set({ value: e.target.value })} />}
             </div>
           );
         })}
         {(data.filters.length > 0 || hidden > 0) && (
           <p className="text-xs text-muted-foreground" role="status">
-            {t("Showing {visible} of {rows}.", { visible: ds.rowCount, rows: rowCount(ds.totalRows) })}
+            {t("Showing {visible} of {total} rows.", { visible: ds.rowCount, total: ds.totalRows })}
           </p>
         )}
       </Section>
@@ -402,6 +402,7 @@ export function DataPanel({ data, ds, onData, onReplace, onDropColumn, onTranspo
             </DialogDescription>
           </DialogHeader>
           <Textarea
+            dir="auto"
             value={pasteText}
             onChange={(e) => setPasteText(e.target.value)}
             placeholder={`${t("Month")}\t${t("Sales")}\n${sampleText("Jan", locale())}\t1,200\n${sampleText("Feb", locale())}\t1,450`}

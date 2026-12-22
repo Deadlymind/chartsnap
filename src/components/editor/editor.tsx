@@ -288,6 +288,7 @@ export function Editor({ sample }: { sample: string | null }) {
     <div className="mx-auto flex w-full max-w-[1800px] flex-1 flex-col">
       <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2 sm:px-6">
         <Input
+          dir="auto"
           aria-label="Chart name"
           value={name}
           onChange={(e) => {
@@ -342,7 +343,7 @@ export function Editor({ sample }: { sample: string | null }) {
               {[1, 2, 3, 4].filter((s) => s <= topScale).map((s) => (
                 <DropdownMenuItem key={s} onSelect={() => void exportPng(s)}>
                   <ImageDown /> PNG {s}x
-                  <span className="ml-auto text-xs text-muted-foreground tabular">
+                  <span dir="ltr" className="ms-auto text-xs text-muted-foreground tabular">
                     {scene.width * s} × {scene.height * s}
                   </span>
                 </DropdownMenuItem>
@@ -415,7 +416,7 @@ export function Editor({ sample }: { sample: string | null }) {
             </div>
             <p className="flex items-center gap-1.5 text-xs text-muted-foreground tabular">
               {view === "chart" ? <ChartColumn className="size-3.5" /> : <Table2 className="size-3.5" />}
-              {scene.width} × {scene.height} px · exports exactly as shown
+              <span translate="no">{t("{width} × {height} px · exports exactly as shown", { width: scene.width, height: scene.height })}</span>
             </p>
           </div>
           {view === "chart" ? (

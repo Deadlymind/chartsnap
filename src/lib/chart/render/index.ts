@@ -1,9 +1,9 @@
 import { locale, t } from "@/i18n";
-import { rowCount } from "../presentation";
+import { chartTypeName, formatList, rowCount } from "../presentation";
 import { stepDecimals } from "../format";
 import { getPalette } from "../palettes";
 import { el, type Measure } from "../svg";
-import { CHART_TYPES, type ChartSpec, type Dataset } from "../types";
+import type { ChartSpec, Dataset } from "../types";
 import { drawHorizontal, drawVertical } from "./cartesian";
 import { FONTS, emptyState, fmtFull, makeCtx, prepare, type Scene } from "./context";
 import { drawHeatmap, drawHistogram, drawPie, drawScatter } from "./others";
@@ -48,11 +48,10 @@ export function buildScene(ds: Dataset, spec: ChartSpec, measure: Measure): Scen
   }
   if ((type === "column" || type === "combo") && P.categories.length > 60) c.warnings.push(t("That is a lot of columns. A line chart reads better for long series."));
 
-  const typeLabel = CHART_TYPES.find((t) => t.id === type)?.label ?? "Chart";
-  const chart = t("{type} chart", { type: t(typeLabel) });
+  const chart = chartTypeName(type);
   const summary = t("{chart}. {series} by {category}, {rows}.", {
-    chart: spec.title.trim() ? `${chart}: ${spec.title.trim()}` : chart,
-    series: P.series.map((s) => s.name).join(", ") || t("No series"),
+    chart: spec.title.trim() ? t("{type} “{title}”", { type: chart, title: spec.title.trim() }) : chart,
+    series: formatList(P.series.map((s) => s.name)) || t("No series"),
     category: P.xName,
     rows: rowCount(P.categories.length),
   });

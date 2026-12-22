@@ -149,13 +149,13 @@ export function AnnotationsPanel({ spec, ds, onSpec }: AnnotationsPanelProps) {
             )}
             {a.kind !== "note" && (
               <Field label="Label" htmlFor={`${key}-l`}>
-                <Input id={`${key}-l`} className="h-8 text-[13px]" value={annotationLabel(a)} placeholder="Optional" onChange={(e) => set(a, { label: e.target.value, seeded: false })} />
+                <Input id={`${key}-l`} className="h-8 text-[13px]" dir="auto" value={annotationLabel(a)} placeholder="Optional" onChange={(e) => set(a, { label: e.target.value, seeded: false })} />
               </Field>
             )}
             {a.kind === "note" && (
               <>
                 <Field label="Text" htmlFor={`${key}-x`}>
-                  <Textarea id={`${key}-x`} rows={2} className="min-h-0 resize-none text-[13px]" value={annotationLabel(a)} onChange={(e) => set(a, { text: e.target.value, seeded: false })} />
+                  <Textarea id={`${key}-x`} rows={2} className="min-h-0 resize-none text-[13px]" dir="auto" value={annotationLabel(a)} onChange={(e) => set(a, { text: e.target.value, seeded: false })} />
                 </Field>
                 <Field label={`From the left: ${a.x}%`}>
                   <Slider aria-label="Horizontal position" min={0} max={100} step={1} value={[a.x]} onValueChange={([x]) => set(a, { x })} />

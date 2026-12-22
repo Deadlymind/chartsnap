@@ -33,7 +33,7 @@ const sections: { title: string; body: string[] }[] = [
   {
     title: "Cookies and local storage",
     body: [
-      "ChartSnap does not use tracking or advertising cookies. Three things are kept in your browser's local storage on your device: your light or dark theme preference, the chart you are currently working on (so a reload does not lose it), and the charts you choose to save.",
+      "ChartSnap does not use tracking or advertising cookies. Your browser stores your language and theme preferences, the chart you are working on and any charts you save on this device. You can reload the page without losing your work.",
       "Saved charts include the data you entered for them. They stay on this device and are never synced or sent anywhere. You can delete individual charts from the Saved charts list, or remove everything by clearing this site's data in your browser settings.",
     ],
   },
@@ -72,7 +72,7 @@ export default function PrivacyPage() {
     <div className="mx-auto max-w-3xl px-4 py-16 sm:px-6 sm:py-24">
       <p className="text-sm font-medium text-brand">Privacy</p>
       <h1 className="mt-2 text-4xl font-bold tracking-tight">Privacy policy</h1>
-      <p className="mt-3 text-sm text-muted-foreground">Last updated: December 18, 2026</p>
+      <p className="mt-3 text-sm text-muted-foreground">Last updated: December 22, 2026</p>
       <div className="mt-8 flex items-start gap-3 rounded-2xl border border-brand/30 bg-brand-soft/60 p-5">
         <ShieldCheck className="mt-0.5 size-5 shrink-0 text-brand" />
         <p className="text-[15px]">

@@ -168,7 +168,7 @@ export default function HomePage() {
                   <span className="grid size-9 place-items-center rounded-lg bg-brand-soft text-brand">
                     <s.icon className="size-5" />
                   </span>
-                  <span className="font-mono text-xs text-muted-foreground">Step {i + 1}</span>
+                  <span className="font-mono text-xs text-muted-foreground">{`Step ${i + 1}`}</span>
                 </div>
                 <h3 className="mt-4 text-lg font-semibold">{s.title}</h3>
                 <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{s.text}</p>
@@ -287,7 +287,7 @@ export default function HomePage() {
           </dl>
           <p className="mt-5 text-sm">
             <Link href="/faq/" className="font-medium text-brand underline-offset-4 hover:underline">
-              Read all {faqs.length} questions
+              {`Read all ${faqs.length} questions`}
             </Link>
           </p>
         </div>

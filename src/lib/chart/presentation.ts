@@ -1,9 +1,21 @@
 import { locale, plural, t } from "@/i18n";
 import { buildDataset } from "./parse";
-import { uid, type Annotation, type ChartDoc, type ChartSpec, type DataState, type Dataset } from "./types";
+import { CHART_TYPES, uid, type Annotation, type ChartDoc, type ChartSpec, type DataState, type Dataset } from "./types";
 
 export const rowCount = (count: number) => plural(count, "{count} row", "{count} rows");
 export const columnCount = (count: number) => plural(count, "{count} column", "{count} columns");
+
+/** A complete chart name for chart descriptions and the saved list.
+ * A spreadsheet column and a vertical bar use different words in many languages. */
+export function chartTypeName(type: ChartSpec["type"]): string {
+  const label = CHART_TYPES.find((item) => item.id === type)?.label;
+  if (!label) return t("Chart");
+  return t(type === "histogram" || type === "heatmap" ? label : `${label} chart`);
+}
+
+export function formatList(items: string[]): string {
+  return new Intl.ListFormat(locale(), { type: "conjunction" }).format(items);
+}
 
 export function chartName(doc: ChartDoc): string {
   let name = doc.seededName ? t(doc.name) : doc.name;
@@ -22,14 +34,16 @@ export function duplicateDoc(doc: ChartDoc): ChartDoc {
 
 const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const european: Record<string, string> = {
+// Canonical labels from older saved examples. Only used for untouched sample text.
+const sampleAliases: Record<string, string> = {
+  "Search ads convert best for the money": "Search ads brought in the most sign-ups",
   Nord: "North", Süd: "South", Ost: "East", "Umsatz 2024": "Revenue 2024", "Umsatz 2025": "Revenue 2025",
   "Drei von vier Regionen sind gewachsen": "Three out of four regions grew",
   "Umsatz nach Region. Values are read as 1.234,5 automatically.": "Revenue by region. Values are read as 1.234,5 automatically.",
 };
 
 export function sampleText(value: string, lang: string): string {
-  if (lang === "en") return value;
+  if (lang === "en") return sampleAliases[value] ?? value;
   const day = days.indexOf(value);
   if (day >= 0) return new Date(Date.UTC(2025, 0, 6 + day)).toLocaleDateString(lang, { weekday: "long", timeZone: "UTC" });
   const month = months.indexOf(value.slice(0, 3));
@@ -40,12 +54,12 @@ export function sampleText(value: string, lang: string): string {
   }
   const quarter = /^Q([1-4]) (\d{4})$/.exec(value);
   if (quarter) return t("Q{n} {year}", { n: quarter[1], year: quarter[2] });
-  return t(european[value] ?? value);
+  return t(sampleAliases[value] ?? value);
 }
 
 /** Parse original values for date detection and CSV. Only marked sample cells get display text. */
 export function presentData(data: DataState, lang: string) {
-  const cells = data.seeded && lang !== "en"
+  const cells = data.seeded
     ? data.cells.map((row, i) => row.map((v, j) => data.seeded?.[i]?.[j] ? sampleText(v, lang) : v))
     : data.cells;
   return { data: cells === data.cells ? data : { ...data, cells }, ds: buildDataset(data, cells) };
@@ -57,7 +71,6 @@ export function annotationLabel(a: Annotation): string {
 }
 
 export function presentSpec(spec: ChartSpec, ds: Dataset, lang = locale()): ChartSpec {
-  if (lang === "en") return spec;
   const numeric = ["scatter", "bubble", "histogram"].includes(spec.type);
   const col = ds.columns[(numeric ? spec.label : spec.x) ?? -1];
   const category = (s: string) => col?.raw[col.keys?.indexOf(s) ?? -1] ?? s;

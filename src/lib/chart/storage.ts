@@ -18,12 +18,13 @@ export function normalizeDoc(raw: unknown): ChartDoc | null {
   spec.colors = spec.colors && typeof spec.colors === "object" ? spec.colors : {};
   // Only adopt untouched legacy examples. Existing custom documents carry no provenance.
   if (doc.seededName === undefined && !doc.data.seeded && !spec.seeded) {
-    const sample = SAMPLES.find((s) => s.name === doc.name && s.spec.title === spec.title);
+    const sample = SAMPLES.find((s) => s.name === doc.name &&
+      (s.spec.title === spec.title || (s.id === "campaigns" && spec.title === "Search ads convert best for the money")));
     if (sample) {
       const original = sampleDoc(sample);
       const oldData = { ...original.data, seeded: undefined };
       const oldSpec = {
-        ...original.spec, seeded: undefined, series: sample.id === "quarters" ? [1, 2] : original.spec.series,
+        ...original.spec, title: spec.title, seeded: undefined, series: sample.id === "quarters" ? [1, 2] : original.spec.series,
         annotations: sample.spec.annotations ?? [],
       };
       if (JSON.stringify(doc.data) === JSON.stringify(oldData) && JSON.stringify(spec) === JSON.stringify(oldSpec)) {

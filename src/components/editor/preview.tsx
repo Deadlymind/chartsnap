@@ -87,14 +87,14 @@ export function ChartPreview({ scene, transparent }: { scene: Scene; transparent
           className="pointer-events-none absolute z-10 max-w-64 min-w-28 rounded-md bg-neutral-900 px-2.5 py-2 text-xs text-white shadow-lg ring-1 ring-white/10"
           style={{ left: flip ? undefined : tip.x + 14, right: flip ? hostWidth - tip.x + 14 : undefined, top: Math.max(4, tip.y + 12) }}
         >
-          <div translate="no" className="mb-0.5 font-semibold">{hit.title}</div>
+          <div translate="no" dir="auto" className="mb-0.5 font-semibold">{hit.title}</div>
           {hit.rows.map((row, i) => (
             <div key={i} className="flex items-center justify-between gap-4">
               <span className="flex min-w-0 items-center gap-1.5 text-white/80">
                 {row.color && <span className="size-2 shrink-0 rounded-[2px]" style={{ background: row.color }} />}
-                <span translate="no" className="truncate">{row.label}</span>
+                <span translate="no" dir="auto" className="truncate">{row.label}</span>
               </span>
-              <span translate="no" className="font-medium tabular">{row.value}</span>
+              <span translate="no" dir="auto" className="font-medium tabular">{row.value}</span>
             </div>
           ))}
         </div>
@@ -112,7 +112,7 @@ export function DataTable({ scene }: { scene: Scene }) {
   return (
     <div className="max-h-[70dvh] overflow-auto rounded-lg border bg-background">
       <table className="w-full border-collapse text-sm">
-        <caption translate="no" className="border-b bg-muted/40 px-3 py-2 text-left text-xs text-muted-foreground">{scene.summary}</caption>
+        <caption translate="no" className="border-b bg-muted/40 px-3 py-2 text-start text-xs text-muted-foreground">{scene.summary}</caption>
         <thead className="sticky top-0 bg-muted">
           <tr>
             {head.map((h, i) => (

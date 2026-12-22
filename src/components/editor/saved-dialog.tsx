@@ -2,7 +2,7 @@
 
 import { t } from "@/i18n";
 import { useLocale } from "@/use-locale";
-import { chartName, presentData, presentSpec, rowCount } from "@/lib/chart/presentation";
+import { chartName, chartTypeName, presentData, presentSpec, rowCount } from "@/lib/chart/presentation";
 
 import { useMemo } from "react";
 import { CopyPlus, FolderOpen, Trash2 } from "lucide-react";
@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { buildScene } from "@/lib/chart/render";
 import { createMeasure, serialize } from "@/lib/chart/svg";
-import { CHART_TYPES, type ChartDoc } from "@/lib/chart/types";
+import type { ChartDoc } from "@/lib/chart/types";
 
 interface SavedDialogProps {
   open: boolean;
@@ -54,11 +54,11 @@ export function SavedDialog({ open, onOpenChange, saved, currentId, onOpen, onDu
                   <Thumbnail doc={doc} />
                   <div className="min-w-0 flex-1">
                     <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium">
-                      <span translate="no" className="max-w-full min-w-0 truncate">{chartName(doc)}</span>
+                      <span translate="no" dir="auto" className="max-w-full min-w-0 truncate">{chartName(doc)}</span>
                       {doc.id === currentId && <span className="shrink-0 rounded-full bg-brand-soft px-1.5 py-0.5 text-[11px] font-medium text-brand">Open now</span>}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      {CHART_TYPES.find((t) => t.id === doc.spec.type)?.label ?? "Chart"} · <span translate="no">{rowCount(Math.max(0, doc.data.cells.length - (doc.data.hasHeader ? 1 : 0)))} · {t("saved {date}", { date: new Date(doc.updatedAt).toLocaleString(lang, { dateStyle: "medium", timeStyle: "short" }) })}</span>
+                      <span translate="no">{chartTypeName(doc.spec.type)} · {rowCount(Math.max(0, doc.data.cells.length - (doc.data.hasHeader ? 1 : 0)))} · {t("saved {date}", { date: new Date(doc.updatedAt).toLocaleString(lang, { dateStyle: "medium", timeStyle: "short" }) })}</span>
                     </p>
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       <Button size="xs" onClick={() => onOpen(doc)}>

@@ -1,4 +1,5 @@
 import { t } from "@/i18n";
+import { formatList } from "../presentation";
 import { formatValue, stepDecimals, type Scale } from "../format";
 import { parseNumber } from "../parse";
 import { seriesColors } from "../palettes";
@@ -106,10 +107,12 @@ export interface LabelOptions {
   rotate?: number;
 }
 
+const startsRTL = (text: string) => /^[^\p{L}]*[\p{Script=Arabic}\p{Script=Hebrew}]/u.test(text);
+
 /** A text node. `y` is the baseline. */
 export function label(c: Ctx, text: string, x: number, y: number, o: LabelOptions = {}): SvgNode {
   // SVG start/end anchors are logical. Preserve the chart's physical alignment.
-  const rightToLeft = /^[^\p{L}]*[\p{Script=Arabic}\p{Script=Hebrew}]/u.test(text);
+  const rightToLeft = startsRTL(text);
   const anchor = !rightToLeft || o.anchor === "middle" ? o.anchor : o.anchor === "end" ? "start" : "end";
   return textEl(text, {
     direction: rightToLeft ? "rtl" : "ltr",
@@ -267,21 +270,23 @@ export function frame(c: Ctx, legend: LegendRequest): Frame {
   let top = pad;
   let bottom = H - pad;
   const width = right - left;
+  // Align an entire paragraph with its first strong character, including wrapped lines.
+  const heading = (text: string, size: number, weight: number, baseline: number, leading: number) => {
+    const rtl = startsRTL(text);
+    for (const line of wrapText(text, width, size, weight, measure, 3)) {
+      nodes.push(label(c, line, rtl ? right : left, top + size * baseline, { size, weight, anchor: rtl ? "end" : "start", fill: weight === 700 ? ink.ink : ink.ink2 }));
+      top += size * leading;
+    }
+  };
 
   if (spec.title.trim()) {
     const size = base * 1.6;
-    for (const line of wrapText(spec.title, width, size, 700, measure, 3)) {
-      nodes.push(label(c, line, left, top + size * 0.8, { size, weight: 700, fill: ink.ink }));
-      top += size * 1.22;
-    }
+    heading(spec.title, size, 700, 0.8, 1.22);
   }
   if (spec.subtitle.trim()) {
     const size = base * 1.05;
     top += base * 0.15;
-    for (const line of wrapText(spec.subtitle, width, size, 400, measure, 3)) {
-      nodes.push(label(c, line, left, top + size * 0.82, { size }));
-      top += size * 1.35;
-    }
+    heading(spec.subtitle, size, 400, 0.82, 1.35);
   }
   if (spec.title.trim() || spec.subtitle.trim()) top += base * 0.7;
 
@@ -289,7 +294,8 @@ export function frame(c: Ctx, legend: LegendRequest): Frame {
     const size = base * 0.82;
     const lines = wrapText(spec.source, width, size, 400, measure, 2);
     bottom -= lines.length * size * 1.35;
-    lines.forEach((line, i) => nodes.push(label(c, line, left, bottom + size * 0.95 + i * size * 1.35, { size })));
+    const rtl = startsRTL(spec.source);
+    lines.forEach((line, i) => nodes.push(label(c, line, rtl ? right : left, bottom + size * 0.95 + i * size * 1.35, { size, anchor: rtl ? "end" : "start" })));
     bottom -= base * 0.6;
   }
 
@@ -538,7 +544,7 @@ export function annotate(c: Ctx, m: AnnotationMap): AnnotationLayers {
       band(lo, hi, along, a.label.trim());
     }
   }
-  if (skipped.length > 0) c.warnings.push(t("Annotation not shown because its position is not on the chart: {labels}.", { labels: skipped.join(", ") }));
+  if (skipped.length > 0) c.warnings.push(t("Annotation not shown because its position is not on the chart: {labels}.", { labels: formatList(skipped) }));
   return layers;
 }
 
