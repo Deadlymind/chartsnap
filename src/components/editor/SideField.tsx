@@ -1,5 +1,8 @@
 "use client";
 import { useState } from "react";
+import { t } from "@/i18n";
+import { toast } from "@/kit";
+import { printCount } from "@/lib/chart/presentation";
 import { MAX_SIDE } from "@/lib/chart/types";
 
 /** One side of the paper, written on its dimension line. It is taken over with Enter or on leaving the field. */
@@ -7,12 +10,19 @@ export function SideField({ label, value, min, onChange }: { label: string; valu
   const [typed, setTyped] = useState<string | null>(null);
   const keep = () => {
     const next = Math.round(Number(typed));
-    if (typed?.trim() && Number.isFinite(next)) onChange(Math.min(MAX_SIDE, Math.max(min, next)));
+    if (typed?.trim() && Number.isFinite(next)) {
+      onChange(Math.min(MAX_SIDE, Math.max(min, next)));
+      if (next < min || next > MAX_SIDE) toast(t("This side can be {min} to {max} pixels long.", { min: printCount(min), max: printCount(MAX_SIDE) }), { id: "side" });
+    }
     setTyped(null);
   };
   return (
     <input
+      role="spinbutton"
       aria-label={label}
+      aria-valuenow={value}
+      aria-valuemin={min}
+      aria-valuemax={MAX_SIDE}
       title={label}
       inputMode="numeric"
       autoComplete="off"

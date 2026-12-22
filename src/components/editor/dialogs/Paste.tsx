@@ -2,7 +2,7 @@
 import { useDeferredValue, useMemo, useState } from "react";
 import { locale, t } from "@/i18n";
 import { printCell } from "@/lib/chart/cell";
-import { buildDataset, importGrid, parseDelimited, trimGrid } from "@/lib/chart/parse";
+import { buildDataset, importGrid, tableOf } from "@/lib/chart/parse";
 import { columnCount, leftOut, rowCount, sampleText } from "@/lib/chart/presentation";
 import type { ColumnType, Dataset } from "@/lib/chart/types";
 import { Dialog } from "../../ui/Dialog";
@@ -15,7 +15,6 @@ interface Props {
 
 const KIND: Record<ColumnType, string> = { number: "Number", date: "Date", text: "Text" };
 const [ROWS, COLUMNS] = [4, 6];
-const tableOf = (text: string) => trimGrid(parseDelimited(text, undefined, false));
 
 /** The first rows as they will arrive, so that a misread column shows before the old table is gone. */
 function Peek({ ds }: { ds: Dataset }) {

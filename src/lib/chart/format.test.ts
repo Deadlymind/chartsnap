@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatValue, niceScale, niceScaleFixed, pinScale, snugScale, stepDecimals } from "./format";
+import { formatValue, honestShare, niceScale, niceScaleFixed, pinScale, snugScale, stepDecimals } from "./format";
 import type { NumberFormat } from "./types";
 
 const plain: NumberFormat = { decimals: "auto", separators: "1,234.5", prefix: "", suffix: "", compact: "auto" };
@@ -70,6 +70,14 @@ describe("axes", () => {
     const scale = snugScale(niceScale(0, 210, 3), 0, 210);
     expect(scale.max).toBeGreaterThanOrEqual(210);
     expect(scale.max).toBeLessThan(300);
+  });
+
+  it("does not round nearly all to all, or a crumb to nothing", () => {
+    expect(honestShare(99.75, 0)).toEqual({ pct: 99.75, decimals: 1 });
+    expect(honestShare(99.98, 0)).toEqual({ pct: 99.9, decimals: 1 });
+    expect(honestShare(100, 0)).toEqual({ pct: 100, decimals: 0 });
+    expect(honestShare(0.004, 1)).toEqual({ pct: 0.004, decimals: 3 });
+    expect(honestShare(42.3, 0)).toEqual({ pct: 42.3, decimals: 0 });
   });
 
   it("counts the decimals of a step", () => {

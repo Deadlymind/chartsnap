@@ -1,6 +1,6 @@
 "use client";
 import { useSyncExternalStore } from "react";
-import { pageFamily } from "@/lib/chart/fonts";
+import { SCRIPTS, pageFamily } from "@/lib/chart/fonts";
 import { FONTS } from "@/lib/chart/render";
 import { createMeasure, estimateWidth, type Measure } from "@/lib/chart/svg";
 import type { FontId } from "@/lib/chart/types";
@@ -37,7 +37,7 @@ function measureFor(font: FontId): Measure {
   if (round === 0) return estimateWidth;
   let measure = ready.get(font);
   if (!measure) {
-    measure = createMeasure(font === "franklin" ? pageFamily() || FONTS.franklin.stack : (FONTS[font] ?? FONTS.system).stack);
+    measure = createMeasure(font === "franklin" ? `${SCRIPTS}, ${pageFamily() || FONTS.franklin.stack}` : (FONTS[font] ?? FONTS.system).stack);
     ready.set(font, measure);
   }
   return measure;

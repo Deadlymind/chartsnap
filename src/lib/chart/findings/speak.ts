@@ -1,7 +1,7 @@
 import { locale, t } from "@/i18n";
 import { spell } from "../calendar";
 import { dateNames } from "../dates";
-import { formatValue } from "../format";
+import { formatValue, honestShare } from "../format";
 import type { DataShape } from "../shape";
 import type { Annotation, ChartSpec, Column, Focus } from "../types";
 
@@ -56,7 +56,10 @@ export function speaker(spec: ChartSpec): Speaker {
   return {
     value,
     change: (v, col) => (v > 0 ? "+" : "") + value(v, col),
-    percent: (share) => local(share, { style: "percent", maximumFractionDigits: Math.abs(share) < 0.02 ? 1 : 0 }),
+    percent: (share) => {
+      const { pct, decimals } = honestShare(Math.abs(share) * 100, Math.abs(share) < 0.02 ? 1 : 0);
+      return local((Math.sign(share) * pct) / 100, { style: "percent", maximumFractionDigits: decimals });
+    },
     times: (ratio) => local(ratio, { maximumFractionDigits: ratio < 10 ? 1 : 0 }),
     points: (v) => local(v, { maximumFractionDigits: 1 }),
   };

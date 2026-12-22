@@ -93,6 +93,7 @@ export function Stage({ writing, onWriting, onRow, onNote, onPaste, onFile, onSa
 
   const paper = { "--w": width, "--h": height, ...(pull ? { width: width * pull.scale, position: "absolute", left: pull.left, top: pull.top } : {}) } as CSSProperties;
   const spot = title && { left: share(title.x, width), top: share(title.y, height), width: share(title.w, width), minHeight: share(title.h, height) };
+  const pencil = title && { left: share(title.under.x, width), top: share(title.under.y, height), width: share(title.under.w, width) };
 
   return (
     <section className="stage" aria-label="Chart" data-view={empty ? "empty" : view}>
@@ -153,10 +154,11 @@ export function Stage({ writing, onWriting, onRow, onNote, onPaste, onFile, onSa
                 <NoteGrips onOpen={onNote} />
               </ChartView>
               {title && spot && !writing ? (
-                <button type="button" className="headline-spot" data-doubt={doubt ? "" : undefined} aria-label="Write the headline" title="Write the headline" style={spot} onClick={() => onWriting(true)}>
+                <button type="button" className="headline-spot" aria-label="Write the headline" title="Write the headline" style={spot} onClick={() => onWriting(true)}>
                   <Pencil size={16} strokeWidth={2} aria-hidden="true" />
                 </button>
               ) : null}
+              {pencil && doubt && !writing ? <i className="pencil" aria-hidden="true" style={pencil} /> : null}
               {title && spot && writing ? (
                 <HeadlineField
                   spec={told}

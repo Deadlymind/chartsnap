@@ -242,6 +242,8 @@ describe("files", () => {
     expect(fileName('Q3: "plan" / draft', "pdf")).toBe("Q3 plan draft.pdf");
     expect(fileName("  ...  ", ".png")).toBe("untitled.png");
     expect(fileName("مرحبا", "svg")).toBe("مرحبا.svg");
+    expect(fileName("Take 1.WAV", "wav")).toBe("Take 1.wav");
+    expect(fileName("notes.txt", "pdf")).toBe("notes.txt.pdf");
     expect(fileName("a".repeat(300), "txt").length).toBeLessThan(90);
   });
 });

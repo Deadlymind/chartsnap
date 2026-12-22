@@ -71,7 +71,21 @@ it("a chart remembers what its headline was written for, and forgets what makes 
 describe("a chart on its way from the front page", () => {
   it("arrives once", () => {
     handOver(doc);
-    expect(takeHandover()?.name).toBe("Rain");
+    expect(takeHandover()).toMatchObject({ name: "Rain" });
+    expect(takeHandover()).toBeNull();
+  });
+
+  it("may be a file, or a chart that the browser will not store", () => {
+    const file = new File(["Port,Visits"], "harbour.csv");
+    handOver(file);
+    expect(takeHandover()).toBe(file);
+    expect(takeHandover()).toBeNull();
+    const refuse = () => {
+      throw new Error("Storage is switched off.");
+    };
+    vi.stubGlobal("window", { localStorage: { getItem: refuse, setItem: refuse, removeItem: refuse } });
+    handOver(doc);
+    expect(takeHandover()).toBe(doc);
     expect(takeHandover()).toBeNull();
   });
 

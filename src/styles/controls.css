@@ -496,6 +496,11 @@
   font-size: 0.875rem;
 }
 
+.group header .btn {
+  flex: none;
+  white-space: nowrap;
+}
+
 .field {
   display: grid;
   align-content: start;

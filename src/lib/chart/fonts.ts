@@ -5,6 +5,8 @@ import type { FontId } from "./types";
 /** The one family that comes with the app. The others are on nearly every computer already. */
 export const EMBEDDED: FontId = "franklin";
 const FAMILY = "Libre Franklin";
+/** The family of the page for Arabic, Bengali and Devanagari letters. */
+export const SCRIPTS = '"Loadout Script"';
 
 interface Face {
   url: string;
@@ -31,9 +33,10 @@ export function pageFamily(): string {
 }
 
 function loadedFaces(): Face[] {
-  const wanted = (pageFamily().split(",")[0] ?? "").replace(/["']/g, "").trim().toLowerCase();
+  const plain = (family: string) => family.replace(/["']/g, "").trim().toLowerCase();
+  const wanted = [plain(pageFamily().split(",")[0] ?? ""), plain(SCRIPTS)];
   const faces: Face[] = [];
-  if (!wanted) return faces;
+  if (!wanted[0]) return faces;
   for (const sheet of Array.from(document.styleSheets)) {
     let rules: CSSRuleList;
     try {
@@ -44,7 +47,7 @@ function loadedFaces(): Face[] {
     for (const rule of Array.from(rules)) {
       if (!(rule instanceof CSSFontFaceRule)) continue;
       const { style } = rule;
-      if (style.getPropertyValue("font-family").replace(/["']/g, "").trim().toLowerCase() !== wanted) continue;
+      if (!wanted.includes(plain(style.getPropertyValue("font-family")))) continue;
       const source = /url\((["']?)(.*?)\1\)/.exec(style.getPropertyValue("src"));
       if (source) faces.push({ url: new URL(source[2], sheet.href ?? document.baseURI).href, weight: style.getPropertyValue("font-weight") || "100 900", range: style.getPropertyValue("unicode-range") });
     }

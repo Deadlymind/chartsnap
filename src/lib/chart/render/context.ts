@@ -32,8 +32,8 @@ export interface Scene {
   /** Outlines of the data marks, for transitions and grips. */
   marks: Mark[];
   axis: ValueAxis | null;
-  /** Where the title and the free notes stand, so they can be picked up on the page. */
-  title: (Rect & { size: number }) | null;
+  /** Where the title and the free notes stand, so they can be picked up on the page. `under` is the strip below its last line. */
+  title: (Rect & { size: number; under: Rect }) | null;
   notes: ({ id: string } & Rect)[];
   plot: Rect | null;
   /** What the trend lines say, for the panel that sets them. */

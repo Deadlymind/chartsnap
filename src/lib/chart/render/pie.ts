@@ -1,5 +1,5 @@
 import { t } from "@/i18n";
-import { formatValue } from "../format";
+import { formatValue, honestShare } from "../format";
 import { seriesColors } from "../palettes";
 import { el, truncate, type SvgNode } from "../svg";
 import { annotate } from "./annotate";
@@ -7,8 +7,10 @@ import { addHit, fmtData, fmtFull, label, layer, type Ctx, type Prepared } from 
 import { SIDE_LEGEND, emptyState, frame, type LegendItem } from "./frame";
 import { r2 } from "./shapes";
 
-const percentText = (c: Ctx, pct: number) =>
-  formatValue(pct, { ...c.spec.number, decimals: "auto" }, { decimals: pct >= 10 || Math.abs(pct - Math.round(pct)) < 0.05 ? 0 : 1, compact: false, suffix: "%" });
+function percentText(c: Ctx, share: number): string {
+  const { pct, decimals } = honestShare(share, share >= 10 || Math.abs(share - Math.round(share)) < 0.05 ? 0 : 1);
+  return formatValue(pct, { ...c.spec.number, decimals: "auto" }, { decimals, compact: false, suffix: "%" });
+}
 
 interface Slice {
   name: string;

@@ -130,6 +130,57 @@ test.describe("the front page", () => {
     await expect(chart(page, /^Bar chart .*“Croissants are the best seller”/)).toBeVisible();
   });
 
+  test("charts a copied table on the spot, and takes one from anywhere on the page", async ({ page }) => {
+    const problems = watch(page);
+    await page.goto("/");
+    await settle(page);
+    const reader = page.locator(".reader");
+    await expect(reader.getByRole("group", { name: /“17 March stood out at 1,200”/ })).toBeVisible();
+    const field = reader.getByRole("textbox", { name: "Paste a table of your own" });
+    // The first click takes the whole sample, so that a table can simply be pasted over it.
+    await field.click();
+    await paste(page, "Month\tBoats\nMay\t12\nJune\t31\nJuly\t48");
+    await expect(field).toHaveValue("Month\tBoats\nMay\t12\nJune\t31\nJuly\t48");
+    await expect(reader.getByRole("group", { name: /Boats by Month, 3 rows/ })).toBeVisible();
+    await page.waitForTimeout(400);
+    await shoot(page, "chartsnap-reader");
+    await field.fill("not one number here\nnor here");
+    await expect(reader.locator(".result")).toContainText("There are no numbers in it yet.");
+    await expect(reader.getByRole("button", { name: "Open this in the editor" })).toBeDisabled();
+    await field.fill("Month\tBoats\nMay\t12\nJune\t31");
+    await reader.getByRole("link", { name: "Open this in the editor" }).click();
+    await expect(page).toHaveURL(/\/editor\/$/);
+    await expect(chart(page, /Boats by Month, 2 rows/)).toBeVisible();
+    // On the page itself, outside of every field.
+    await page.goto("/");
+    await settle(page);
+    await page.locator("#lead").click();
+    await paste(page, "Bird\tSeen\nWren\t12\nHeron\t3\nRobin\t27");
+    await expect(page).toHaveURL(/\/editor\/$/);
+    await expect(chart(page, /Seen by Bird, 3 rows/)).toBeVisible();
+    await expect(page.getByText("Pasted 3 rows")).toBeVisible();
+    expect(problems).toEqual([]);
+  });
+
+  test("fills its table from a copied column, and opens a file", async ({ page }) => {
+    await page.goto("/");
+    await settle(page);
+    const month = (name: string) => page.getByRole("textbox", { name: `Umbrella sales, ${name}` });
+    await month("Mar").click();
+    await paste(page, "10\n20\n30");
+    await expect(month("Mar")).toHaveValue("10");
+    await expect(month("Apr")).toHaveValue("20");
+    await expect(month("May")).toHaveValue("30");
+    await expect(month("Jun")).toHaveValue("79");
+    await page.getByRole("button", { name: "Put the numbers back" }).click();
+    await expect(month("Apr")).toHaveValue("81");
+    const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.locator(".reader").getByRole("button", { name: "Open file" }).click()]);
+    await chooser.setFiles(csv("harbour.csv", "Port,Visits\nHull,31\nWhitby,12\nLeith,25"));
+    await expect(page).toHaveURL(/\/editor\/$/);
+    await expect(chart(page, /Visits by Port, 3 rows/)).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Chart name" })).toHaveValue("harbour");
+  });
+
   test("works with nothing but the keyboard, from a number to the editor", async ({ page }) => {
     await page.goto("/");
     await settle(page);
@@ -251,7 +302,7 @@ test.describe("the chart maker", () => {
     await loaf.fill("4,100");
     await expect(query).toContainText("Does the headline still hold?");
     await expect(query).toContainText("Sourdough loaf came out on top with 4,100");
-    await expect(page.locator(".headline-spot")).toHaveAttribute("data-doubt", /.*/);
+    await expect(page.locator(".pencil")).toBeVisible();
     await page.waitForTimeout(400);
     await shoot(page, "chartsnap-query");
     await query.getByRole("button", { name: "It still holds" }).click();
@@ -336,7 +387,7 @@ test.describe("the chart maker", () => {
     const field = dialog.getByRole("textbox");
     await expect(field).toBeFocused();
     await field.fill("Ort;Umsatz\nOslo;1.250,50\nBergen;980,25");
-    await expect(dialog.getByRole("status")).toHaveText("Read as 2 rows × 2 columns.");
+    await expect(dialog.locator("#paste-said")).toHaveText("Read as 2 rows × 2 columns.");
     // What will arrive, read the way the table reads it.
     await expect(dialog.getByRole("columnheader", { name: "Umsatz Number" })).toBeVisible();
     await expect(dialog.getByRole("row", { name: "Oslo 1,250.50" })).toBeVisible();
@@ -451,8 +502,13 @@ test.describe("the chart maker", () => {
     await page.setViewportSize(sizes.desktop);
     await page.goto("/editor/");
     await settle(page);
-    const wide = page.locator(".dim").getByRole("textbox", { name: "Width in pixels" });
+    const wide = page.locator(".dim").getByRole("spinbutton", { name: "Width in pixels" });
     await expect(wide).toHaveValue("1280");
+    // A side out of bounds is put right, and the limits are named.
+    await wide.fill("24");
+    await wide.press("Enter");
+    await expect(wide).toHaveValue("200");
+    await expect(page.getByText("This side can be 200 to 4,000 pixels long.")).toBeVisible();
     await wide.fill("900");
     await wide.press("Enter");
     const png = await savedFile(page, () => page.getByRole("button", { name: "Download PNG" }).click());

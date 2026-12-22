@@ -119,8 +119,8 @@ export function whenOf(raw: string[], times: number[]): When {
   const shape = shapeOf(times);
   const figures = raw.every(inFigures);
   if (shape === "hour" && figures) return "at";
-  // "Mar 2025" names a month, "1 Mar 2025" a day, although both start at the same moment.
-  if (shape === "month" || shape === "year") return !figures && raw.some((text) => /(?:^|\D)0?1(?:st)?(?=\D|$)/.test(text)) ? "on" : "in";
+  // "Mar 2025" and "Q1 2025" name a stretch, "1 Mar 2025" a day, although all start at the same moment.
+  if (shape === "month" || shape === "year") return !figures && raw.some((text) => /(?:^|\D)0?1(?:st)?(?=\D|$)/.test(text.replace(/Q[1-4]/i, ""))) ? "on" : "in";
   return "on";
 }
 

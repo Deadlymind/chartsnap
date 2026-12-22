@@ -3,6 +3,7 @@ import { useMemo } from "react";
 import { t } from "@/i18n";
 import { withoutNotesOn } from "@/lib/chart/document";
 import { keyOf } from "@/lib/chart/findings/speak";
+import { accentColor } from "@/lib/chart/palettes";
 import { SINGLE_SERIES, type ChartSpec, type ChartType } from "@/lib/chart/types";
 import { Check, Choice, Colour, Group, NumberField, Select, Text, type Option } from "../../ui/fields";
 import { Slider } from "../../ui/Slider";
@@ -25,6 +26,9 @@ export function ChartPanel() {
   const chosen = spec.series.filter((i) => candidates.some((col) => col.index === i));
   const plotted = single ? chosen.slice(0, 1) : chosen;
   const colours = new Map(scene.series.map((series) => [series.col, series.color]));
+  // What the headline is about wears the accent, unless it was given a colour of its own.
+  const lead = told.focus ? (told.focus.series[0] ?? (plotted.length === 1 ? plotted[0] : undefined)) : undefined;
+  if (lead !== undefined && !spec.colors[lead]) colours.set(lead, accentColor(told));
   // Without a choice the last column is the line.
   const picked = chosen.filter((i) => spec.lineSeries.includes(i));
   const lines = picked.length > 0 || chosen.length < 2 ? picked : [chosen[chosen.length - 1]];
@@ -104,6 +108,7 @@ export function ChartPanel() {
             })}
           </ul>
           {!single && candidates.length > 1 && plotted.length === 1 ? <p className="hint">One column has to stay on the chart.</p> : null}
+          {told.focus && plotted.length > 1 && type !== "heatmap" ? <p className="hint">Only what the headline is about is in colour. The others get theirs when you remove the highlight.</p> : null}
         </fieldset>
         {type === "bubble" ? (
           <Select

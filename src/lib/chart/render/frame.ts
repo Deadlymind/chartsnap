@@ -62,8 +62,12 @@ export function frame(c: Ctx, legend: LegendRequest): Frame {
     const size = base * 1.6 * spec.titleScale;
     const tight = spec.titleWeight >= 800;
     const from = top;
-    heading(balanceText(spec.title, width, size, spec.titleWeight, measure, 3), spec.title, size, spec.titleWeight, ink.ink, tight ? 0.78 : 0.8, tight ? 1.1 : 1.22);
-    c.title = { x: left, y: from, w: width, h: top - from, size };
+    const lines = balanceText(spec.title, width, size, spec.titleWeight, measure, 3);
+    const [baseline, leading] = tight ? [0.78, 1.1] : [0.8, 1.22];
+    heading(lines, spec.title, size, spec.titleWeight, ink.ink, baseline, leading);
+    const last = Math.min(width, measure(lines[lines.length - 1] ?? "", size, spec.titleWeight));
+    const foot = top - size * (leading - baseline - 0.09);
+    c.title = { x: left, y: from, w: width, h: top - from, size, under: { x: startsRTL(spec.title) ? right - last : left, y: foot, w: last, h: size * 0.18 } };
     if (tight) top += size * 0.06;
   }
   if (spec.subtitle.trim()) {

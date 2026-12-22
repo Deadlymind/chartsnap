@@ -50,7 +50,8 @@
   --on-s8: #ffffff;
   --on-quiet: #0f2233;
 
-  --franklin: var(--font-franklin), "Franklin Gothic Medium", "Helvetica Neue", Arial, sans-serif;
+  /* Loadout Script only knows Arabic, Bengali and Devanagari letters. Everything else is Franklin. */
+  --franklin: "Loadout Script", var(--font-franklin), "Franklin Gothic Medium", "Helvetica Neue", Arial, sans-serif;
   --margin: clamp(16px, 4.4vw, 64px);
   --lift: 0 1px 0 var(--rule), 0 18px 40px -24px rgb(15 34 51 / 0.45);
 

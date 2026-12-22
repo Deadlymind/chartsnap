@@ -106,6 +106,10 @@
   font-weight: 800;
 }
 
+.drawer .hint {
+  margin-block-start: 10px;
+}
+
 .lost {
   display: grid;
   place-content: center;

@@ -53,7 +53,8 @@ const sections: { title: string; body: string[] }[] = [
   {
     title: "Working offline",
     body: [
-      "Once the chart maker has loaded you can disconnect from the internet and keep working. This is a simple way to verify that nothing is sent anywhere. (Opening an Excel file for the first time loads the spreadsheet reader from the site, so do that once before going offline.)",
+      "Once the chart maker has loaded you can disconnect from the internet and keep working. This is a simple way to verify that nothing is sent anywhere.",
+      "On your first visit the browser puts a copy of the app on your device, so it also opens without a connection. The copy holds the program and nothing about you.",
     ],
   },
   { title: "Changes to this policy", body: ["If this policy changes, the updated version will be published on this page with a new revision date."] },

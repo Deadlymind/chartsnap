@@ -401,6 +401,11 @@
     text-align: center;
   }
 
+  /* These scripts write the months in full, and eight of them stand side by side. */
+  :root:is([lang="ar"], [lang="ur"], [lang="hi"], [lang="bn"]) .ledger tbody th {
+    font-size: 0.6875rem;
+  }
+
   .ledger input {
     height: 40px;
     padding: 0;

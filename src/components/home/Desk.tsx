@@ -15,8 +15,8 @@ interface DeskState {
   /** The chart the visitor is working on. It is the same in every section and goes to the editor as it is. */
   doc: ChartDoc;
   changed: boolean;
-  /** The data row of the table, counted without its header. */
-  setValue: (row: number, text: string) => void;
+  /** Writes numbers into the table from this data row down, counted without its header. */
+  setValue: (row: number, ...texts: string[]) => void;
   setType: (type: ChartType) => void;
   /** Follow this finding, or "auto" for the strongest. */
   tell: (id: string) => void;
@@ -27,7 +27,10 @@ const Desk = createContext<DeskState | null>(null);
 
 export function DeskProvider({ children }: { children: ReactNode }) {
   const [doc, setDoc] = useState(START);
-  const setValue = useCallback((row: number, text: string) => setDoc((d) => (d.data.cells[row + 1][VALUE] === text ? d : { ...d, data: writeCells(d.data, row + 1, VALUE, [[text]]) })), []);
+  const setValue = useCallback(
+    (row: number, ...texts: string[]) => setDoc((d) => (texts.every((text, i) => d.data.cells[row + 1 + i][VALUE] === text) ? d : { ...d, data: writeCells(d.data, row + 1, VALUE, texts.map((text) => [text])) })),
+    [],
+  );
   const setType = useCallback((type: ChartType) => setDoc((d) => asKind(d, type)), []);
   const tell = useCallback((id: string) => setDoc((d) => ({ ...d, spec: { ...d.spec, story: { ...AUTO_STORY, id } } })), []);
   const reset = useCallback(() => setDoc((d) => ({ ...d, data: START.data, spec: { ...d.spec, story: AUTO_STORY } })), []);

@@ -36,8 +36,11 @@ export function meets(box: Rect, pts: Pt[]): boolean {
 /** How much of a box one mark takes. */
 export function covers({ shape }: Mark, box: Rect): number {
   switch (shape.kind) {
-    case "box":
-      return overlap(shape, box) / (box.w * box.h);
+    case "box": {
+      const part = overlap(shape, box) / (box.w * box.h);
+      // Even a sliver shows, because the words lie on a scrap of paper that cuts into the bar.
+      return part > 0.002 ? 0.12 + part : 0;
+    }
     case "disc": {
       const dx = shape.x - Math.max(box.x, Math.min(shape.x, box.x + box.w));
       const dy = shape.y - Math.max(box.y, Math.min(shape.y, box.y + box.h));
@@ -62,17 +65,22 @@ export function crowding(c: Ctx, box: Rect): number {
   return score;
 }
 
-/** The first of the boxes that sits clear, or else the least crowded one. */
-export function clearest(c: Ctx, boxes: Rect[]): Rect {
+/** The paper to the left and right of words that lie on a scrap of it, as a share of their size. */
+const RIM = 0.22;
+
+/** The first of the boxes that sits clear, or else the least crowded one. `cost` is what every step down the list counts. */
+export function clearest(c: Ctx, boxes: Rect[], cost = 0.004): Rect {
+  const rim = c.spec.transparent ? 0 : c.fs * RIM;
   let best = boxes[0];
   let least = Infinity;
   for (let i = 0; i < boxes.length; i++) {
-    const score = crowding(c, boxes[i]) + i * 0.004;
+    const crowd = crowding(c, { ...boxes[i], x: boxes[i].x - rim, w: boxes[i].w + rim * 2 });
+    const score = crowd + i * cost;
     if (score < least) {
       least = score;
       best = boxes[i];
     }
-    if (score - i * 0.004 <= 0) break;
+    if (crowd <= 0) break;
   }
   return best;
 }
@@ -83,7 +91,7 @@ export function flag(c: Ctx, text: string, box: Rect, o: LabelOptions = {}): Svg
   const size = o.size ?? c.fs;
   const words = label(c, text, box.x + box.w / 2, box.y + box.h / 2 + size * 0.35, { ...o, anchor: "middle" });
   if (c.spec.transparent) return [words];
-  return [el("rect", { x: box.x - size * 0.22, y: box.y, width: box.w + size * 0.44, height: box.h, fill: c.ink.surface }), words];
+  return [el("rect", { x: box.x - size * RIM, y: box.y, width: box.w + size * RIM * 2, height: box.h, fill: c.ink.surface }), words];
 }
 
 /** Notes the box of a label that has been drawn, so that later labels keep clear of it. `y` is the baseline. */

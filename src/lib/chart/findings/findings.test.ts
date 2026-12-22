@@ -62,6 +62,20 @@ describe("numbers of your own", () => {
     expect(tally.some((f) => f.title.includes("80%"))).toBe(true);
   });
 
+  it("do not call nearly everything everything", () => {
+    const titles = (text: string) => told(from(text)).map((finding) => finding.title);
+    expect(titles("Quarter\tTeaspoons\nQ1 2024\t1,200\nQ2 2024\t940\nQ3 2024\t610\nQ4 2024\t85\nQ1 2025\t3")[0]).toBe("Teaspoons fell 99.8% from Q1 2024 to Q1 2025");
+    expect(titles("Found\tItems\nUmbrellas\t1,200\nSingle gloves\t2,300\nPairs of gloves\t12\nTrombones\t3")).toContain("The top 2 made up 99.6% of the total");
+  });
+
+  it("name the runner-up in words", () => {
+    const proof = (pears: number) => told(from(`Fruit\tSold\nPears\t${pears}\nApples\t100\nFigs\t90\nPlums\t80`)).find((finding) => finding.id.startsWith("lead"))?.proof;
+    expect(proof(150)).toBe("50% more than Apples, which came second.");
+    expect(proof(199)).toBe("Nearly twice as much as Apples, which came second.");
+    expect(proof(200)).toBe("Twice as much as Apples, which came second.");
+    expect(proof(320)).toBe("3.2 times as much as Apples, which came second.");
+  });
+
   it("find the place where one line overtakes the other", () => {
     const race = told(from("Year\tTrams\tBuses\n2018\t10\t40\n2019\t18\t38\n2020\t26\t35\n2021\t37\t33\n2022\t48\t30\n2023\t55\t28", { type: "line" }));
     expect(race.some((f) => /Trams/.test(f.title) && /Buses/.test(f.title) && /2021/.test(`${f.title} ${f.proof}`))).toBe(true);

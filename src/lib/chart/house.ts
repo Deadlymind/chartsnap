@@ -49,7 +49,7 @@ export const PRESETS: HouseStyle[] = [
   { id: "weekend", name: "Weekend magazine", look: { ...base, font: "georgia", titleWeight: 700, titleScale: 1.6, margin: 1.4, rule: false, palette: "own", ownColors: ["#7a3e8e", "#c48400", "#3f95cc", "#d34328", "#00846e"], barShare: 0.5 } },
   { id: "report", name: "Quarterly report", look: { ...base, font: "arial", titleWeight: 700, titleScale: 1.05, margin: 0.8, rule: false, axisLabels: "beside", ink: "neutral", palette: "blues", barShare: 0.62 } },
   { id: "slide", name: "Back row of the room", look: { ...base, textScale: 1.35, titleScale: 1.45, margin: 0.8 } },
-  { id: "snap", name: "ChartSnap before 2026", look: { ...base, ...LEGACY_LOOK } },
+  { id: "snap", name: "ChartSnap as it was", look: { ...base, ...LEGACY_LOOK } },
 ];
 
 const isHex = (v: unknown): v is string => typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v);

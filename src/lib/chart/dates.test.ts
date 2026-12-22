@@ -32,6 +32,7 @@ it("things happen in a month, on a day and at an hour", () => {
   expect(when("2025-01-01", "2025-02-01")).toBe("in");
   expect(when("Jan 2025", "Feb 2025")).toBe("in");
   expect(when("1 Jan 2025", "1 Feb 2025")).toBe("on");
+  expect(whenOf(["Q4 2024", "2025 Q1"], [at("2024-10-01"), at("2025-01-01")])).toBe("in");
   expect(when("2025-01-06", "2025-01-07")).toBe("on");
   expect(when("2025-01-06 08:00", "2025-01-06 09:00")).toBe("at");
   expect(when("2025-01-06 08:00", "2025-01-07 09:00")).toBe("on");

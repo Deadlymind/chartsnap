@@ -8,7 +8,6 @@ import { draw, readSpec } from "@/lib/chart/draw";
 import { asKind, isKind } from "@/lib/chart/examples";
 import { ACCEPT, type LoadedSheet } from "@/lib/chart/files";
 import { doubtOf, factsOf, pickStory, storyOf } from "@/lib/chart/findings";
-import { parseDelimited, trimGrid } from "@/lib/chart/parse";
 import { chartName, dataRows, duplicateDoc, editSpec, leftOut, namedDoc, presentData } from "@/lib/chart/presentation";
 import { readInBackground } from "@/lib/chart/reader";
 import { SAMPLES, findSample, sampleDoc } from "@/lib/chart/samples";
@@ -17,6 +16,7 @@ import { uid, type ChartDoc, type ChartSpec } from "@/lib/chart/types";
 import { DRAFT } from "@/lib/site";
 import { useLocale } from "@/use-locale";
 import { useMeasure } from "../chart/measure";
+import { usePastedTable } from "../usePastedTable";
 import { DataSheet } from "./DataSheet";
 import { EmbedDialog } from "./dialogs/Embed";
 import { PasteDialog } from "./dialogs/Paste";
@@ -133,6 +133,10 @@ export function Editor() {
     }
   };
   const { pick, field } = useIntake({ accept: ACCEPT, dropText: t("Drop it here to chart it"), onFiles: ([file]) => void openFile(file) });
+  const opener = useRef(openFile);
+  useEffect(() => {
+    opener.current = openFile;
+  });
   const turnTo = (at: number) => {
     if (!book) return;
     setBook({ ...book, at });
@@ -178,8 +182,12 @@ export function Editor() {
     }
     const first = sample ? (isKind(kind) ? asKind(sampleDoc(sample), kind) : sampleDoc(sample)) : (takeHandover() ?? takeOldDraft());
     if (!first) return;
-    if (sample) untouched.add(first);
     brought.current = true;
+    if (first instanceof File) {
+      void opener.current(first);
+      return;
+    }
+    if (sample) untouched.add(first);
     reset(first);
   }, [reset]);
   /** The first draft comes by itself. One that comes later was asked for: it is the work of another tab. */
@@ -212,28 +220,7 @@ export function Editor() {
           ? "Draft kept in this browser"
           : "Not saved yet";
 
-  /* ---------------------------------------------------------------- the clipboard */
-
-  const pasteText = useRef<(text: string) => boolean>(() => false);
-  useEffect(() => {
-    pasteText.current = (text) => {
-      if (sheet || !/[\t\n\r]/.test(text.trim())) return false;
-      const table = trimGrid(parseDelimited(text, undefined, false));
-      if (table.rows.length < 2) return false;
-      toast.success(t("Pasted {rows}", { rows: dataRows(takeRows(table.rows).data) }), { description: leftOut(table) });
-      return true;
-    };
-  });
-  useEffect(() => {
-    const paste = (event: ClipboardEvent) => {
-      const target = event.target as Element | null;
-      if (target?.closest?.("input, textarea, select, dialog, [contenteditable]")) return;
-      if (pasteText.current(event.clipboardData?.getData("text/plain") ?? "")) event.preventDefault();
-    };
-    // Before the shared handler for files, because copied cells carry a picture of themselves.
-    window.addEventListener("paste", paste, true);
-    return () => window.removeEventListener("paste", paste, true);
-  }, []);
+  usePastedTable((table) => void toast.success(t("Pasted {rows}", { rows: dataRows(takeRows(table.rows).data) }), { description: leftOut(table) }), sheet === null);
 
   /* ---------------------------------------------------------------- what can be done from anywhere */
 

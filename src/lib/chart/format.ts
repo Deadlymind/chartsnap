@@ -154,6 +154,13 @@ export function niceScaleFixed(min: number, max: number, intervals: number): Sca
   return niceScale(min, max, intervals);
 }
 
+/** A share as it is printed, in percent: 99.7 is not all of it, and a crumb is not nothing. `usual` holds for everything between. */
+export function honestShare(pct: number, usual: number): { pct: number; decimals: number } {
+  if (pct > 99.5 && pct < 100) return { pct: Math.min(pct, 99.9), decimals: 1 };
+  if (pct > 0 && pct < 0.05) return { pct, decimals: Math.min(4, Math.ceil(-Math.log10(pct))) };
+  return { pct, decimals: usual };
+}
+
 /** How many decimals a tick step needs (0.25 needs 2). */
 export function stepDecimals(step: number): number {
   for (let d = 0; d <= 8; d++) {

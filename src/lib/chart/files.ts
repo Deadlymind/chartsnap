@@ -49,7 +49,7 @@ export async function readDataFile(file: File): Promise<LoadedSheet[]> {
     try {
       book = XLSX.read(buffer, { dateNF: "yyyy-mm-dd" });
     } catch {
-      throw new Error("That file could not be read.");
+      throw new Error("It may be damaged, or locked with a password. Save it again as XLSX or CSV and open that copy.");
     }
     const sheets = book.SheetNames.map((name) => {
       const grid = XLSX.utils.sheet_to_json<unknown[]>(book.Sheets[name], { header: 1, raw: false, defval: "", blankrows: false });

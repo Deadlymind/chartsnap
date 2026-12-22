@@ -157,10 +157,20 @@ export function rankFindings(shape: DataShape, w: Walk, say: Speaker, type: Char
   if (top.value > second.value) {
     const lead = second.value > 0 ? top.value / second.value - 1 : 0;
     const ahead = { second: second.name, value: say.value(second.value, col), percent: say.percent(lead), times: say.times(lead + 1) };
+    const proof =
+      lead >= 1.05
+        ? t("{times} times as much as {second}, which came second.", ahead)
+        : lead >= 1
+          ? t("Twice as much as {second}, which came second.", ahead)
+          : lead >= 0.9
+            ? t("Nearly twice as much as {second}, which came second.", ahead)
+            : lead > 0
+              ? t("{percent} more than {second}, which came second.", ahead)
+              : t("{second} came second with {value}.", ahead);
     out.push({
       id: `lead:${col.index}`,
       title: t("{category} came out on top with {value}", { category: top.name, value: say.value(top.value, col) }),
-      proof: lead >= 1 ? t("{times} times as much as {second}, which came second.", ahead) : lead > 0 ? t("{percent} more than {second}, which came second.", ahead) : t("{second} came second with {value}.", ahead),
+      proof,
       score: 50 + 22 * Math.min(1, lead),
       focus: one(top.key),
       notes: [],

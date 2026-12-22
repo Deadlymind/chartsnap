@@ -3,7 +3,7 @@ import { SAMPLES, sampleDoc } from "./samples";
 import { LEGACY_LOOK, defaultSpec, emptyData, uid, type ChartDoc, type ChartSpec, type Claim, type Facts } from "./types";
 
 const SAVED_KEY = "chartsnap:charts:v1";
-/** The draft of the versions before 2026. It moves to the shared draft store the first time it is found. */
+/** The draft of version 1. It moves to the shared draft store the first time it is found. */
 const OLD_DRAFT_KEY = "chartsnap:current:v1";
 /** What a visitor made on the home page, on its way to the editor. */
 const HANDOVER_KEY = "chartsnap:handover";
@@ -107,14 +107,21 @@ export function takeOldDraft(): ChartDoc | null {
   return doc && !isUntouchedSample(doc) ? doc : null;
 }
 
-export const handOver = (doc: ChartDoc): boolean => write(HANDOVER_KEY, { at: Date.now(), doc });
+/** Files, and charts that this browser refuses to store, wait in memory: the way to the editor does not reload the page. */
+let parcel: ChartDoc | File | null = null;
+export function handOver(what: ChartDoc | File): void {
+  parcel = what instanceof File || !write(HANDOVER_KEY, { at: Date.now(), doc: what }) ? what : null;
+}
 
-/** The chart from the home page, if it was sent within the last two minutes. */
-export function takeHandover(): ChartDoc | null {
-  const parcel = read(HANDOVER_KEY);
+/** The chart or the file from the front page. A stored one counts for two minutes. */
+export function takeHandover(): ChartDoc | File | null {
+  const waiting = parcel;
+  parcel = null;
+  const sent = read(HANDOVER_KEY);
   drop(HANDOVER_KEY);
-  if (!isRecord(parcel) || typeof parcel.at !== "number" || Date.now() - parcel.at > 120_000) return null;
-  return normalizeDoc(parcel.doc);
+  if (waiting) return waiting;
+  if (!isRecord(sent) || typeof sent.at !== "number" || Date.now() - sent.at > 120_000) return null;
+  return normalizeDoc(sent.doc);
 }
 
 /** Forgets every chart kept in this browser. */
@@ -122,5 +129,6 @@ export function forgetCharts(): void {
   drop(SAVED_KEY);
   drop(OLD_DRAFT_KEY);
   drop(HANDOVER_KEY);
+  parcel = null;
   savedCharts.changed();
 }

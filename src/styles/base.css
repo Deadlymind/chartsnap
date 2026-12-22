@@ -38,6 +38,27 @@ dd {
   text-wrap: pretty;
 }
 
+/* Figures and Latin names stay in the type of the desk, also between Arabic, Bengali or Devanagari letters. */
+:root:root:root:root:is([lang="ar"], [lang="ur"], [lang="hi"], [lang="bn"])
+  :is(body, h1, h2, h3, h4, p, button, nav a, summary, select, input, textarea, label, a.btn, dt, dd, th, td) {
+  font-family: var(--franklin);
+}
+
+/* Joined and square letters keep their distance, and tall ones need room between the lines. */
+:root:is([lang="ar"], [lang="ur"], [lang="hi"], [lang="bn"]) .headline {
+  line-height: 1.35;
+  letter-spacing: 0;
+}
+
+:root:is([lang="ja"], [lang="ko"], [lang="zh"]) :is(h1, h2, h3, .headline) {
+  line-height: 1.2;
+  letter-spacing: 0;
+}
+
+:root[lang="vi"] :is(h1, h2, h3, .headline) {
+  line-height: 1.14;
+}
+
 button,
 input,
 select,

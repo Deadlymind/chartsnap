@@ -51,10 +51,10 @@ export function annotate(c: Ctx, m: AnnotationMap): AnnotationLayers {
     const above = y - boxH - fs * 0.12;
     // On the line, or a little higher where bars reach over it. Below it only when nothing else is free.
     const boxes = [
-      ...[above, above - fs * 0.8, above - fs * 1.6].filter((top) => top > plot.y - fs * 1.4).flatMap((top) => spots.map((x) => ({ x, y: top, w, h: boxH }))),
+      ...[0, 0.4, 0.8, 1.2, 1.6].map((lift) => above - fs * lift).filter((top) => top > plot.y - fs * 1.4).flatMap((top) => spots.map((x) => ({ x, y: top, w, h: boxH }))),
       ...spots.map((x) => ({ x, y: y + fs * 0.15, w, h: boxH })),
     ];
-    layers.over.push(...flag(c, text, clearest(c, boxes), bold));
+    layers.over.push(...flag(c, text, clearest(c, boxes, 0.002), bold));
   };
   const besideColumn = (x: number, y0: number, y1: number, text: string) => {
     const w = widthOf(text);

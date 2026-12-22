@@ -116,6 +116,9 @@ export function trimGrid(rows: string[][]): Trimmed {
 
 export const tidyGrid = (rows: string[][]): string[][] => trimGrid(rows).rows;
 
+/** Copied cells or typed text as a table. */
+export const tableOf = (text: string): Trimmed => trimGrid(parseDelimited(text, undefined, false));
+
 /* ------------------------------------------------------------------ numbers */
 
 const CUR = "$€£¥₹₩₽₺₫฿₪";

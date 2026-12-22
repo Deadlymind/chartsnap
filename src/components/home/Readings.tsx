@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { readCell } from "@/lib/chart/cell";
 import { useLocale } from "@/use-locale";
+import { Reader } from "./Reader";
 import "./readings.css";
 
 /** Cells the way they arrive, and why they are read as they are. */
@@ -18,7 +19,7 @@ const CELLS: { raw: string; why: string }[] = [
 
 const START = "£3.2k";
 
-/** The reader at work on single cells: eight awkward ones, and one of the visitor's own. */
+/** The reader at work on a whole table and on single cells: eight awkward ones, and one of the visitor's own. */
 export function Readings() {
   const lang = useLocale();
   const [own, setOwn] = useState(START);
@@ -28,6 +29,7 @@ export function Readings() {
       <div>
         <h2 id="readings">It reads numbers the way people write them</h2>
         <p>Copy cells from Excel, Google Sheets or Numbers, or open a CSV, TSV, XLSX, XLS or ODS file of up to 25 MB. Nothing has to be cleaned first.</p>
+        <Reader />
       </div>
       <table>
         <thead>

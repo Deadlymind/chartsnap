@@ -1,9 +1,10 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useMemo, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useState, type ClipboardEvent, type CSSProperties, type KeyboardEvent } from "react";
 import { t } from "@/i18n";
 import { draw, readDoc, textScaleFor } from "@/lib/chart/draw";
 import { rankFits } from "@/lib/chart/fits";
+import { tableOf } from "@/lib/chart/parse";
 import { handOver } from "@/lib/chart/storage";
 import { switchType } from "@/lib/chart/switch";
 import { thumbnail } from "@/lib/chart/thumb";
@@ -14,6 +15,7 @@ import { useMeasure } from "../chart/measure";
 import { useSize } from "../chart/useSize";
 import { KINDS, useDesk } from "./Desk";
 import { Grips } from "./Grips";
+import { useCarry } from "./useCarry";
 import "./hero.css";
 
 /** The axis ends a little above the tallest bar, so that there is room to pull it higher. */
@@ -25,6 +27,7 @@ function headroom(ds: Dataset): number {
 
 export function Hero() {
   const { doc, changed, setValue, setType, tell, reset } = useDesk();
+  const carry = useCarry();
   const lang = useLocale();
   const measure = useMeasure();
   const [frame, size] = useSize<HTMLDivElement>({ width: 1036, height: 470 });
@@ -71,6 +74,16 @@ export function Hero() {
     if (step === 0) return;
     event.preventDefault();
     setValue(row, String(Math.max(0, (ds.columns[1].num[row] ?? 0) + step * (event.shiftKey ? 10 : 1))));
+  };
+
+  /** Copied numbers run down the column. A table with more in it needs the editor. */
+  const paste = (event: ClipboardEvent<HTMLInputElement>, row: number) => {
+    const table = tableOf(event.clipboardData.getData("text/plain"));
+    const { rows } = table;
+    if (rows.length === 0 || (rows.length === 1 && rows[0].length === 1)) return;
+    event.preventDefault();
+    if (rows[0].length === 1 && rows.length <= ds.columns[1].raw.length - row) setValue(row, ...rows.map(([text]) => text));
+    else carry(table);
   };
 
   const others = found.filter((f) => f.title !== headline).slice(0, 3);
@@ -126,6 +139,7 @@ export function Hero() {
                           onBlur={() => setNear(null)}
                           onChange={(event) => setValue(row, event.currentTarget.value)}
                           onKeyDown={(event) => nudge(event, row)}
+                          onPaste={(event) => paste(event, row)}
                         />
                       </td>
                     </tr>
