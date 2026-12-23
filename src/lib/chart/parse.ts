@@ -1,4 +1,5 @@
 import { t } from "@/i18n";
+import { homeOf } from "../home";
 import { labelsInOrder } from "./calendar";
 import { isBlank, parseNumber, readNotation, type ParsedNumber } from "./numbers";
 import { isYear, tellApart } from "./rows";
@@ -27,8 +28,8 @@ function countOutsideQuotes(line: string, delimiter: string): number {
   return n;
 }
 
-/** Picks tab, semicolon, comma or pipe by looking at how evenly each splits the first lines. */
-export function detectDelimiter(text: string): string {
+/** Picks tab, semicolon, comma or pipe by looking at how evenly each splits the first lines. `comma` says that numbers are written as 1,5 here. */
+export function detectDelimiter(text: string, comma = false): string {
   const lines = text
     .split(/\r\n|\n|\r/)
     .filter((l) => l.trim() !== "")
@@ -41,7 +42,7 @@ export function detectDelimiter(text: string): string {
     const whole = (l: string) => /^[^,]*\d(?:,\d{3})+(?:\.\d+)?[^,\d]*$/.test(l) && parseNumber(l, "dot") !== null;
     const decimal = (l: string) => /^[^,]*\d,\d+[^,\d]*$/.test(l) && parseNumber(l, "comma") !== null;
     if (lines.every((l) => !l.includes(",") || whole(l))) return "\t";
-    if (lines.some((l) => !l.includes(",")) && lines.every((l) => !l.includes(",") || decimal(l))) return "\t";
+    if ((comma || lines.some((l) => !l.includes(","))) && lines.every((l) => !l.includes(",") || decimal(l))) return "\t";
   }
   let best = ",";
   let bestTotal = 0;
@@ -134,7 +135,7 @@ const tidyGrid = (rows: string[][]): string[][] => trimGrid(rows).rows;
 
 /** Copied cells or typed text as a table. */
 export function tableOf(text: string): Trimmed {
-  const delimiter = detectDelimiter(text);
+  const delimiter = detectDelimiter(text, homeOf()?.style === "comma");
   let rows = parseDelimited(text, delimiter, false);
   // A table in Markdown has a frame of its own, and a line of dashes under the header.
   if (delimiter === "|") rows = rows.filter((row) => !row.every((cell) => /^(?::?-+:?)?$/.test(cell.trim())));
@@ -367,13 +368,21 @@ export function buildDataset(data: DataState, display = data.cells): Dataset {
 /* ------------------------------------------------------------------ defaults */
 
 const YEARS = /year|jahr|ann[ée]e|jaar|tahun|founded|built|born|since|^(?:an|a[ñn]o|anno|rok|год|рік|y[ıi]l|år|năm|年|年份|년|연도|साल|वर्ष|سنة|السنة|سال|বছর)$/iu;
-const CODES = /^(?:#|id|nr|no|index|rank|rang|pos|code|zip(?: code)?|plz|postcode|phone|lat(?:itude)?|lon(?:gitude)?|lng)\.?$|[\s_-](?:id|code)$/i;
+/** "No" without a full stop is an answer, as in Yes and No. */
+const CODES = /^(?:#|id|nr\.?|no\.|code|zip(?: code)?|plz|postcode|phone|lat(?:itude)?|lon(?:gitude)?|lng)$|[\s_-](?:id|code)$/i;
+/** These count the rows, or measure something: a price index does. */
+const PLACES = /^(?:index|rank|rang|pos\.?)$/i;
 
 const filledIn = (col: Column) => (col.keys ?? col.raw).filter((v) => !isBlank(v));
 /** Every row has a name of its own. */
 const isUnique = (col: Column) => {
   const names = filledIn(col);
   return names.length > 0 && new Set(names).size === names.length;
+};
+/** 1, 2, 3 in any order. */
+const inARow = (values: number[]) => {
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted.length > 1 && sorted.every((v, i) => Number.isInteger(v) && v === sorted[0] + i);
 };
 const isYears = (col: Column) => {
   const cells = filledIn(col);
@@ -386,8 +395,9 @@ export function besideThePoint(ds: Dataset): Column[] {
   const label = ds.columns.find((c) => c.type !== "number" && filledIn(c).length > 0);
   const names = numeric.filter((col) => {
     if (CODES.test(col.name)) return true;
-    if (!label) return false;
     const values = col.num.filter((v): v is number => v !== null);
+    if (PLACES.test(col.name)) return inARow(values);
+    if (!label) return false;
     const before = col.index < label.index;
     if (isYears(col)) return YEARS.test(col.name) || (before && values.every((v, i) => i === 0 || v >= values[i - 1]));
     return before && values.length > 1 && values[0] <= 1 && values.every((v, i) => v === values[0] + i);

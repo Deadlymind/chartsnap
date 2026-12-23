@@ -56,7 +56,10 @@ export function speaker(spec: ChartSpec): Speaker {
   const nf = { ...spec.number, compact: "off" as const };
   const unit = (col: Column) => (nf.prefix || nf.suffix ? { prefix: nf.prefix, suffix: nf.suffix } : { prefix: col.prefix, suffix: col.suffix });
   const value = (v: number, col: Column, extra = 0) => {
-    const decimals = Math.min(8, col.shown + extra);
+    const usual = Math.min(8, col.shown);
+    const most = Math.min(8, col.shown + extra);
+    // An average gets one more decimal than the numbers it comes from, if that says more.
+    const decimals = Number(v.toFixed(most)) === Number(v.toFixed(usual)) ? usual : most;
     const rounded = Number(v.toFixed(decimals));
     return formatValue(v, nf, { decimals: Number.isInteger(rounded) ? 0 : decimals, compact: Math.abs(v) >= 1e6, ...unit(col) });
   };

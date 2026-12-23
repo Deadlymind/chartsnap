@@ -47,7 +47,8 @@ describe("the straight line", () => {
 
 it("averages the values up to each point", () => {
   expect(movingAverage([1, 2, 3, 4, 5], 3)).toEqual([null, null, 2, 3, 4]);
-  expect(movingAverage([1, null, 3, 5], 2)).toEqual([null, null, 3, 4]);
+  // A gap is stepped over: a 2-point average is one of two points, (1 + 3) / 2 and (3 + 5) / 2.
+  expect(movingAverage([1, null, 3, 5], 2)).toEqual([null, null, 2, 4]);
 });
 
 describe("finding what is special", () => {

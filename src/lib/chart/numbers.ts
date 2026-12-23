@@ -95,6 +95,8 @@ function peel(raw: string): Peeled | null {
   };
   takeParens();
   takeSign();
+  // Turkish and Arabic can put it first: %50.
+  if (/^%\s?[-−–+]?\d/.test(s)) s = `${s.slice(1).trim()}%`;
   const front = FRONT.exec(s);
   if (front) {
     out.prefix = /^[\p{L}.]{2,}$/u.test(front[1]) ? `${front[1]} ` : front[1];

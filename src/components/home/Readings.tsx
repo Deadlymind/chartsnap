@@ -28,7 +28,7 @@ export function Readings() {
     <section className="readings" aria-labelledby="readings">
       <div>
         <h2 id="readings">It reads numbers the way people write them</h2>
-        <p>Copy cells from Excel, Google Sheets or Numbers, or open a CSV, TSV, XLSX, XLS or ODS file of up to 25 MB. Nothing has to be cleaned first.</p>
+        <p>Copy cells from Excel, Google Sheets or Numbers, or open a CSV, TSV, XLSX, XLS or ODS file of up to 25 MB. A title above the table, a source below it and a total at the end are recognised.</p>
         <Reader />
       </div>
       <table>

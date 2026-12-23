@@ -1,33 +1,9 @@
 // The journeys of this app: from a sample, a file or the clipboard to a chart that is saved, on a
 // desk and on a phone, with a mouse and with nothing but the keyboard.
-import { readFileSync } from "node:fs";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import * as XLSX from "xlsx";
+import { chart, csv, grid, headlineQuery, openFile, paste, pasteTable, savedFile } from "./desk";
 import { overflow, settle, shoot, sizes, watch } from "./site";
-
-const grid = (page: Page) => page.locator(".data .grid");
-
-/** The chart on the page, found by what a screen reader says about it. */
-const chart = (page: Page, says: string | RegExp) => page.getByRole("group", { name: says });
-
-/** Presses something that saves a file, and hands the file back. */
-async function savedFile(page: Page, press: () => Promise<unknown>) {
-  const [download] = await Promise.all([page.waitForEvent("download"), press()]);
-  return { name: download.suggestedFilename(), bytes: readFileSync(await download.path()) };
-}
-
-async function openFile(page: Page, file: { name: string; mimeType: string; buffer: Buffer }) {
-  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: "Open file", exact: true }).click()]);
-  await chooser.setFiles(file);
-}
-
-const csv = (name: string, text: string) => ({ name, mimeType: "text/csv", buffer: Buffer.from(text) });
-
-/** Puts text on the clipboard and pastes it where the cursor is. */
-async function paste(page: Page, text: string) {
-  await page.evaluate((words) => navigator.clipboard.writeText(words), text);
-  await page.keyboard.press("ControlOrMeta+V");
-}
 
 test.describe("the header", () => {
   test("has its links on a wide window, and no menu", async ({ page }) => {
@@ -318,7 +294,7 @@ test.describe("the chart maker", () => {
     await page.setViewportSize(sizes.desktop);
     await page.goto("/editor/?sample=bakery");
     await settle(page);
-    const query = page.locator(".query");
+    const query = headlineQuery(page);
     const loaf = page.getByRole("textbox", { name: "Row 1, column B" });
     // A small change is no news.
     await loaf.fill("1,900");
@@ -379,13 +355,15 @@ test.describe("the chart maker", () => {
     // Words that came with the sample do not stay with somebody else's numbers.
     await expect(chart(page, /Crew by Boat/)).not.toContainText("Drizzle");
     await expect(page.getByRole("textbox", { name: "Chart name" })).toHaveValue("harbour");
-    await page.getByLabel("Worksheet", { exact: true }).selectOption({ label: "Ports" });
+    const worksheet = page.getByLabel("Worksheet", { exact: true });
+    await worksheet.selectOption({ label: "Ports" });
     await expect(chart(page, /Visits by Port, 3 rows/)).toBeVisible();
     await page.waitForTimeout(500);
     await shoot(page, "chartsnap-workbook");
-    // Opening a file can be undone like everything else.
+    // Opening a file can be undone like everything else, and the menu says which worksheet is on the desk.
     await page.locator(".bar").getByRole("button", { name: "Undo" }).click();
     await expect(chart(page, /Crew by Boat/)).toBeVisible();
+    await expect(worksheet.locator("option:checked")).toHaveText("Fleet");
     await page.locator(".bar").getByRole("button", { name: "Undo" }).click();
     await expect(chart(page, /Umbrella sales by Month/)).toBeVisible();
   });
@@ -404,8 +382,7 @@ test.describe("the chart maker", () => {
   test("takes cells from the clipboard, on the page and in the dialog", async ({ page }) => {
     await page.goto("/editor/");
     await settle(page);
-    await page.locator("body").click({ position: { x: 700, y: 5 } });
-    await paste(page, "Bird\tSeen\nWren\t12\nHeron\t3\nRobin\t27");
+    await pasteTable(page, "Bird\tSeen\nWren\t12\nHeron\t3\nRobin\t27");
     await expect(chart(page, /Seen by Bird, 3 rows/)).toBeVisible();
     await expect(page.getByRole("textbox", { name: "Chart name" })).toHaveValue("Untitled chart");
     await page.locator(".data").getByRole("button", { name: "Paste data" }).click();
@@ -600,6 +577,17 @@ test.describe("on a phone", () => {
     const dock = page.getByRole("navigation", { name: "Parts of the desk" });
     const download = page.getByRole("button", { name: "Download PNG" });
     await expect(download).toBeInViewport();
+    // The whole chart is small on a phone. One button shows it as large as it will be, and scrolls it.
+    const paper = page.locator(".bench .paper");
+    const whole = (await paper.boundingBox())?.width ?? 0;
+    expect(whole).toBeLessThanOrEqual(390);
+    await page.getByRole("button", { name: "Show the chart larger" }).tap();
+    await expect.poll(async () => (await paper.boundingBox())?.width).toBe(1280);
+    expect(await overflow(page)).toEqual([]);
+    await expect(download).toBeInViewport();
+    await shoot(page, "chartsnap-phone-large");
+    await page.getByRole("button", { name: "Show the whole chart" }).tap();
+    await expect.poll(async () => (await paper.boundingBox())?.width).toBe(whole);
     await dock.getByRole("button", { name: "Kind" }).tap();
     await shoot(page, "chartsnap-phone-kind");
     await page.getByRole("radio", { name: /^Line/ }).tap();

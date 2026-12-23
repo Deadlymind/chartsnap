@@ -14,7 +14,7 @@ export function HeadlineCheck() {
           <PencilLine size={20} strokeWidth={2} aria-hidden="true" />
           <p>
             <strong>Does the headline still hold?</strong>{" "}
-            <span translate="no">{doubt.now ? t("The numbers have changed since it was written. They now say: {finding}.", { finding: doubt.now.title }) : t("The numbers have changed since it was written.")}</span>
+            <span translate="no">{doubt.now ? t("The numbers now say: {finding}.", { finding: doubt.now.title }) : t("The numbers have changed since it was written.")}</span>
           </p>
           <div>
             <button type="button" className="btn small" onClick={() => set({ checked: factsOf(spec.title, spec, ds, found) })}>

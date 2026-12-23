@@ -14,7 +14,7 @@ body:has(.workspace) .top {
     "bar bar bar" auto
     "kinds stage inspector" minmax(0, 1fr)
     "kinds data inspector" var(--sheet) / 250px minmax(0, 1fr) 340px;
-  --table: clamp(230px, 30dvh, 380px);
+  --table: clamp(200px, 30dvh, 380px);
   --sheet: max(130px, min(var(--table), 100dvh - 420px));
   height: calc(100dvh - 52px);
   min-height: 600px;
@@ -496,11 +496,11 @@ body:has(.workspace) .top {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
-  margin-block-end: 8px;
-  padding-block: 3px 10px;
+  margin-block-end: 7px;
+  padding-block: 1px 7px;
   border-bottom: 1px solid var(--rule);
   font-size: 0.9375rem;
-  line-height: 1.35;
+  line-height: 1.3;
 }
 
 .query > svg {
@@ -547,6 +547,11 @@ body:has(.workspace) .top {
 
 .stage-tools > .field:last-child {
   margin-inline-start: auto;
+}
+
+/* On a phone the whole chart is a small picture, and this is the way to read it. */
+.enlarge {
+  display: none;
 }
 
 .warnings {
@@ -1504,9 +1509,39 @@ body:has(.workspace) .top {
     padding: 0;
   }
 
-  .paper,
-  .bench[data-zoom="full"] .paper {
+  .paper {
     width: min(100cqw, 40dvh * var(--w) / var(--h));
+  }
+
+  /* At its true size the chart is moved about in a window of its own. */
+  .bench[data-zoom="full"] {
+    max-height: 52dvh;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+
+  .bench[data-zoom="full"] .proof {
+    justify-items: start;
+    width: max-content;
+  }
+
+  .stage-tools {
+    flex-wrap: nowrap;
+  }
+
+  .stage-tools[data-custom] {
+    flex-wrap: wrap;
+  }
+
+  .stage-tools > .field:first-child {
+    flex: 0 1 172px;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+  }
+
+  .enlarge {
+    display: inline-grid;
+    flex: none;
   }
 
   .paper::before,

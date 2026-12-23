@@ -17,7 +17,7 @@ const sections: { title: string; body: string[] }[] = [
     title: "What happens to your data",
     body: [
       "When you paste cells or open a CSV or spreadsheet file, your browser reads it from your device using the standard Clipboard and File APIs. Parsing, charting and exporting all happen on your device.",
-      "SVG, PNG, HTML and CSV exports are generated locally and saved through your browser's normal download mechanism. Copying an image places it on your own clipboard.",
+      "SVG, PNG, PDF, HTML and CSV exports are generated locally and saved through your browser's normal download mechanism. Copying an image places it on your own clipboard.",
       "Files you open are never modified.",
       "When you send a file to another Loadout app, your browser hands it from one tab to the other on your device. It does not travel over the internet.",
     ],
@@ -65,7 +65,7 @@ export default function PrivacyPage() {
     <div className="page">
       <header>
         <h1>Your numbers stay with you</h1>
-        <p>Last updated: 22 December 2026</p>
+        <p>Last updated: 23 December 2026</p>
       </header>
       <div className="print-run">
         <section>

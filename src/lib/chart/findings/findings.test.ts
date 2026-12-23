@@ -3,7 +3,8 @@ import { AUTO_STORY, blankDoc, datasetOf, takeTable } from "../document";
 import { readDoc } from "../draw";
 import { tableOf } from "../parse";
 import { SAMPLES, findSample, sampleDoc } from "../samples";
-import type { ChartDoc, ChartSpec } from "../types";
+import { switchType } from "../switch";
+import type { ChartDoc, ChartSpec, ChartType } from "../types";
 import { findStories, notesOf, pickStory, tellStory } from "./index";
 
 /** A chart of somebody's own numbers. */
@@ -13,6 +14,12 @@ function from(text: string, spec: Partial<ChartSpec> = {}): ChartDoc {
 }
 const told = (doc: ChartDoc) => findStories(datasetOf(doc.data), doc.spec);
 const ids = (doc: ChartDoc) => told(doc).map((finding) => finding.id);
+/** What a chart of this kind says about the table, in the order of its weight. */
+function says(type: ChartType, rows: (string | number)[][], spec: Partial<ChartSpec> = {}) {
+  const doc = from(rows.map((row) => row.join("\t")).join("\n"));
+  return told({ ...doc, spec: { ...doc.spec, ...switchType(doc.spec, datasetOf(doc.data), type), ...spec } });
+}
+const titles = (found: ReturnType<typeof told>) => found.map((finding) => finding.title);
 
 describe("the umbrella chart", () => {
   const umbrellas = findSample("umbrellas");
@@ -93,6 +100,85 @@ describe("numbers of your own", () => {
         for (const finding of told(from(text, { type }))) expect(`${finding.title} ${finding.proof}`).not.toMatch(/NaN|undefined|Infinity/);
       }
     }
+  });
+});
+
+describe("nothing is claimed that the table does not say", () => {
+  it("adds up rows of one name before it speaks of their share", () => {
+    // 30 + 10 of 60 are two thirds.
+    const [first, ...others] = says("bar", [["City", "Sales"], ["Leeds", 30], ["York", 20], ["Leeds", 10]]);
+    expect([first.title, first.proof]).toEqual(["Leeds made up 67% of the total", "40 of 60."]);
+    expect(first.focus.keys).toEqual(["Leeds (1)", "Leeds (2)"]);
+    expect(titles(others).join(" ")).not.toContain("50%");
+    // Percentages of the same city cannot be added.
+    expect(says("bar", [["City", "Score"], ["Leeds", "30%"], ["York", "20%"], ["Leeds", "10%"]])).toEqual([]);
+  });
+
+  it("keeps the two years of a table apart", () => {
+    const months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+    const rows = [100, 200].flatMap((base, year) => months.map((month, i) => [2024 + year, month, base + i]));
+    const [first] = says("column", [["Year", "Month", "Visits"], ...rows]);
+    // The averages of 100 to 111 and of 200 to 211.
+    expect([first.title, first.proof]).toEqual(["Visits nearly doubled after December 2024", "The average was 105.5 up to December 2024 and 205.5 from then on."]);
+    expect(first.focus.keys).toEqual(months.map((month) => `${month} 2025`));
+  });
+
+  it("finds no record among equals", () => {
+    const found = titles(says("column", [["Month", "Sales"], ["Jan", 10], ["Feb", 30], ["Mar", 12], ["Apr", 30], ["May", 11]]));
+    expect(found.join(" ")).not.toMatch(/peaked|top/);
+    expect(says("pie", [["Fruit", "Sold"], ["Pears", 10], ["Apples", 10], ["Figs", 10], ["Kiwis", 10]])).toEqual([]);
+  });
+
+  it("sees a break where a value or a month is missing", () => {
+    const gap = titles(says("line", [["Month", "Sales"], ["Jan", 10], ["Feb", 12], ["Mar", 14], ["Apr", ""], ["May", 18], ["Jun", 20], ["Jul", 22]]));
+    expect(gap.join(" ")).not.toContain("without a break");
+    const month = titles(says("line", [["Month", "Sales"], ["2025-01", 10], ["2025-02", 12], ["2025-03", 14], ["2025-05", 58], ["2025-06", 60], ["2025-07", 62], ["2025-08", 64], ["2025-09", 66]]));
+    expect(month).toContain("Sales rose without a break from May 2025 to September 2025");
+    // From March to May two months went by, so 44 is no step from one month to the next.
+    expect(month.join(" ")).not.toContain("+44");
+  });
+
+  it("measures a change of percentages in points", () => {
+    const pairs = says("slope", [["Region", "2024", "2025"], ["North", "20%", "30%"], ["South", "40%", "41%"], ["East", "10%", "11%"], ["West", "50%", "45%"]]);
+    expect(titles(pairs)).toContain("North grew the most: +10 points");
+    expect(titles(pairs)).toContain("West fell the most: \u22125 points");
+    const [first] = says("line", [["Month", "Rate"], ["Jan", "20%"], ["Feb", "21%"], ["Mar", "20%"], ["Apr", "31%"], ["May", "32%"], ["Jun", "33%"]]);
+    // (31 + 32 + 33) / 3 − (20 + 21 + 20) / 3 = 11.67.
+    expect(first.title).toBe("Rate rose 11.7 points after March");
+  });
+
+  it("finds the lowest share among all columns, and prints it as the chart does", () => {
+    // 600 of 1,000. The small column belongs to the whole.
+    const [first] = says("column", [["Shop", "Big", "Small"], ["One", 800, 100], ["Two", 600, 400], ["Three", 900, 50]], { stack: "percent" });
+    expect([first.title, first.proof]).toEqual(["Lowest share of Big: Two, 60%", "The shares of Big run from 60% to 95%."]);
+    // 800 + 130 + 20 = 950, more than 901 and 907.
+    expect(titles(says("column", [["Shop", "Big", "Mid", "Small"], ["One", 800, 130, 20], ["Two", 600, 300, 1], ["Three", 900, 5, 2]], { stack: "stacked" }))[0]).toBe("One had the highest total: 950");
+  });
+
+  it("starts a race only where the lines start apart", () => {
+    const found = titles(says("line", [["Month", "A", "B", "C"], ["Jan", 10, 10, 10], ["Feb", 12, 11, 10], ["Mar", 14, 11, 10], ["Apr", 20, 12, 10]]));
+    expect(found.join(" ")).not.toMatch(/last to first|start to finish/);
+    expect(found).toContain("C stayed at 10 from January to April");
+  });
+
+  it("counts the results of a histogram", () => {
+    // Four of the six faces of a die.
+    const rolls = Array.from({ length: 120 }, (_, i) => [(i % 6) + 1]);
+    expect(titles(says("histogram", [["Roll"], ...rolls]))[0]).toBe("67% of the results fell between 2 and 5");
+    expect(titles(says("histogram", [["Score"], ...[5, 5, 5, 5, 5, 5, 5, 5, 1, 9].map((v) => [v])]))[0]).toBe("80% of the results were exactly 5");
+  });
+
+  it("never gives a tiny difference as 0", () => {
+    const [, second] = says("scatter", [["P", "X", "Y"], ["a", 1, 2], ["b", 2, 4], ["c", 3, 6], ["d", 4, 8.3], ["e", 5, 10], ["f", 6, 12], ["g", 7, 14]], { x: 1, series: [2], label: 0 });
+    expect([second.title, second.proof]).toEqual(["d beat the trend by 0.26", "The trend line expects 8.04. The real value is 8.3."]);
+    const grams = says("column", [["Item", "Weight"], ["A", 0.0000012], ["B", 0.0000034], ["C", 0.0000021]]);
+    expect(titles(grams)).toContain("B came out on top with 0.0000034");
+    expect(grams.find((finding) => finding.title.startsWith("A came last"))?.proof).toBe("The middle value is 0.0000021.");
+  });
+
+  it("follows the steps of a waterfall in the order of the table", () => {
+    const [first] = says("waterfall", [["Step", "Sum"], ["Start", 100], ["Sales", 20], ["Rent", -30], ["Tax", -5]]);
+    expect([first.title, first.proof]).toEqual(["Rent took away the most: \u221230", "It took the running total from 120 to 90."]);
   });
 });
 

@@ -1,5 +1,5 @@
 "use client";
-import { ChevronDown, ClipboardPaste, Code, CopyPlus, FilePlus, FileSpreadsheet, FolderOpen, Image as ImageIcon, LayoutGrid, Printer, Redo2, Save, Undo2 } from "lucide-react";
+import { ChevronDown, ClipboardPaste, Code, CopyPlus, FilePlus, FileSpreadsheet, FileText, FolderOpen, Image as ImageIcon, LayoutGrid, Printer, Redo2, Save, Undo2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { t } from "@/i18n";
 import { SendMenu } from "@/kit";
@@ -132,7 +132,10 @@ export function WorkBar({ actions, out, state, savedCount }: Props) {
             <Item icon={<ImageIcon {...look} />} onClick={() => void out.svg()} note={t("Vector with editable text")}>
               <span translate="no">SVG</span>
             </Item>
-            <Item icon={<Printer {...look} />} onClick={() => window.print()} note={t("Or save it as a PDF")}>
+            <Item icon={<FileText {...look} />} onClick={() => void out.pdf()} note={t("One page as large as the chart")}>
+              <span translate="no">PDF</span>
+            </Item>
+            <Item icon={<Printer {...look} />} onClick={() => window.print()} note={t("On paper, or as a PDF with text you can select")}>
               Print
             </Item>
             <Item icon={<ClipboardPaste {...look} />} onClick={() => void out.copyImage()}>

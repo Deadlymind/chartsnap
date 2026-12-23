@@ -1,5 +1,5 @@
 "use client";
-import { ClipboardPaste, FileSpreadsheet, LayoutGrid, Pencil, TriangleAlert } from "lucide-react";
+import { ClipboardPaste, FileSpreadsheet, LayoutGrid, Pencil, TriangleAlert, ZoomIn, ZoomOut } from "lucide-react";
 import { useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { t } from "@/i18n";
 import { focusOf, markAt, refocus } from "@/lib/chart/pick";
@@ -209,6 +209,11 @@ export function Stage({ writing, onWriting, onRow, onNote, onPaste, onFile, onSa
                 <span aria-hidden="true">×</span>
                 <SideField label="Height in pixels" value={height} min={MIN_HEIGHT} onChange={(value) => set(sized(spec.width, value), "size")} />
               </span>
+              {view === "chart" ? (
+                <button type="button" className="icon enlarge" aria-label={zoom === "fit" ? "Show the chart larger" : "Show the whole chart"} onClick={() => setZoom(zoom === "fit" ? "full" : "fit")}>
+                  {zoom === "fit" ? <ZoomIn size={20} strokeWidth={2} aria-hidden="true" /> : <ZoomOut size={20} strokeWidth={2} aria-hidden="true" />}
+                </button>
+              ) : null}
               <Choice label="Zoom" hideLabel value={zoom} options={[{ value: "fit", label: "Fit" }, { value: "full", label: "100%" }]} onChange={setZoom} />
               <Choice label="View" hideLabel value={view} options={[{ value: "chart", label: "Chart" }, { value: "table", label: "Data table" }]} onChange={setView} />
             </div>

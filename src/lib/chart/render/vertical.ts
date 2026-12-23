@@ -256,15 +256,18 @@ function paint(c: Ctx, plan: Plan, endNames: boolean): boolean {
       addMark(c, P, s, i, fill, { kind: "box", ...box }, { x: x + barW / 2, y });
       const text = texts[s][i];
       if (!labelBars) continue;
-      if (c.measure(text, fs, 600) > (slots === 1 ? band : barW + gap * 2 + fs * 0.4)) {
+      const w = c.measure(text, fs, 600);
+      const near = !c.spot || inFocus(c, series.col.index, P.ids[i]);
+      const foot = atFoot && box.h >= fs * 2 && w <= barW - fs * 0.3;
+      const at = { x: x + barW / 2, y: foot ? (v >= 0 ? zero - fs * 0.55 : zero + fs * 1.25) : v >= 0 ? y - fs * 0.45 : y + fs * 1.15 };
+      const spot = { x: at.x - w / 2, y: at.y - fs * 0.85, w, h: fs * 1.1 };
+      // A number may be a little wider than its bar, as long as the one beside it stands higher or lower.
+      if (w > (slots === 1 ? band : barW + gap * 2 + fs * 0.4) || c.taken.some((other) => overlap(spot, other) > w * fs * 0.02)) {
         lost++;
         continue;
       }
-      const near = !c.spot || inFocus(c, series.col.index, P.ids[i]);
-      const foot = atFoot && box.h >= fs * 2 && c.measure(text, fs, 600) <= barW - fs * 0.3;
-      const at = { x: x + barW / 2, y: foot ? (v >= 0 ? zero - fs * 0.55 : zero + fs * 1.25) : v >= 0 ? y - fs * 0.45 : y + fs * 1.15 };
       words.push(label(c, text, at.x, at.y, { anchor: "middle", weight: near ? 600 : 400, fill: foot ? inkOn(fill) : near ? c.ink.ink : c.ink.ink2 }));
-      take(c, text, at.x, at.y, { anchor: "middle", weight: 600 });
+      c.taken.push(spot);
     }
   });
   for (const { s, i } of told) {

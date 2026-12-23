@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { t } from "@/i18n";
 import { copy, fileName, save, toast } from "@/kit";
-import { embedSnippet, maxPngScale, pngBlob, svgFile } from "@/lib/chart/export";
+import { embedSnippet, maxPngScale, pdfBlob, pngBlob, svgFile } from "@/lib/chart/export";
 import { datasetToCsv } from "@/lib/chart/parse";
 import type { Scene } from "@/lib/chart/render";
 import type { Dataset, FontId } from "@/lib/chart/types";
@@ -18,6 +18,7 @@ export interface Exports {
   file: (ending: string, scale?: number) => string;
   png: (scale: number) => Promise<void>;
   svg: () => Promise<void>;
+  pdf: () => Promise<void>;
   csv: () => void;
   copyImage: () => Promise<boolean>;
   copySvg: () => Promise<boolean>;
@@ -77,6 +78,7 @@ export function useExports(scene: Scene, ds: Dataset, font: FontId, title: strin
     file,
     png: (scale) => run(async () => [await pngBlob(scene, scale, font), file("png", scale)]),
     svg: () => run(async () => [new Blob([await svgFile(scene, font)], { type: "image/svg+xml;charset=utf-8" }), file("svg")]),
+    pdf: () => run(async () => [await pdfBlob(scene, font, title), file("pdf")]),
     // Excel reads the file as UTF-8 only when it starts with this mark.
     csv: () => save(new Blob(["\uFEFF", datasetToCsv(ds)], { type: "text/csv;charset=utf-8" }), file("csv")),
     copyImage: () => copy(pngBlob(scene, usual, font), t("Image copied")),

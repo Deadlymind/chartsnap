@@ -1,7 +1,6 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useCallback } from "react";
-import { t } from "@/i18n";
 import { blankDoc, takeTable } from "@/lib/chart/document";
 import type { Trimmed } from "@/lib/chart/parse";
 import { dataRows } from "@/lib/chart/presentation";
@@ -17,7 +16,7 @@ export function useCarry() {
       else {
         const { doc, said } = takeTable(blankDoc(), what);
         handOver(doc);
-        arrived(t("Pasted {rows}", { rows: dataRows(doc.data) }), what, said);
+        arrived({ table: what, rows: dataRows(doc.data), said });
       }
       router.push("/editor/");
     },

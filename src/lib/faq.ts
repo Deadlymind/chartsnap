@@ -21,19 +21,19 @@ export const faqs: { q: string; a: string }[] = [
   },
   {
     q: "Does it understand 1.234,5 as well as 1,234.5?",
-    a: "Yes. ChartSnap looks at all the numbers in your data to work out whether the decimal mark is a point or a comma, and reads thousands separators, spaces, currency symbols, percent signs, negative numbers in brackets and suffixes such as 1.2k. If it guesses wrong you can set the number format yourself above the sheet. Cells it could not read as numbers are shown in red.",
+    a: "Yes. ChartSnap looks at all the numbers in your data to work out whether the decimal mark is a point or a comma, and reads thousands separators, spaces, currency symbols, percent signs, negative numbers in brackets and suffixes such as 1.2k. When your data leaves it open how a number such as 1.250 is meant, it tells you how it read it, and one click changes that. Cells it could not read are shown in red.",
   },
   {
     q: "Which chart types can I make?",
-    a: "Fourteen: column, bar, line, area, combo with an optional second axis, pie, donut, scatter, bubble, histogram, heatmap, slope, waterfall and small multiples. Columns, bars and areas can be stacked, also to 100%. Line and scatter charts can show a trend line with its equation or a moving average.",
+    a: "Fourteen: column, bar, line, area, combo with an optional second axis, pie, donut, scatter, bubble, histogram, heatmap, slope, waterfall and small multiples. Columns, bars and areas can be stacked, also to 100%. Columns, lines, areas and points can have a trend line with its equation, or a moving average.",
   },
   {
     q: "What can I export?",
-    a: "SVG with real, editable text for vector tools such as Figma, Illustrator, Inkscape or PowerPoint. PNG at 1x, 2x, 3x or 4x for crisp slides and print. Printing puts nothing but the chart on the page, and your browser can save that as a PDF. You can copy the image straight to the clipboard, get a self-contained HTML snippet with hover tooltips to embed on a web page, download the cleaned data as CSV, and send the file on to another Loadout app.",
+    a: "SVG with real, editable text for vector tools such as Figma, Illustrator, Inkscape or PowerPoint. PNG at 1x, 2x, 3x or 4x for crisp slides and print. PDF with one page as large as the chart. Printing puts nothing but the chart on the paper, and your browser can save that as a PDF with text you can select. You can copy the image straight to the clipboard, get a self-contained HTML snippet with hover tooltips to embed on a web page, download the cleaned data as CSV, and send the file on to another Loadout app.",
   },
   {
     q: "Will the exported file look like the preview?",
-    a: "Yes. The preview, the SVG file, the PNG and the embed are all produced from the same drawing, so sizes, labels and colours match exactly. The letters of the default font are put inside the file, so it looks the same on a computer that does not have it.",
+    a: "Yes. The preview, the SVG, PNG and PDF files and the embed are all produced from the same drawing, so sizes, labels and colours match exactly. The letters of the default font are put inside the file, so it looks the same on a computer that does not have it.",
   },
   {
     q: "Are the default colours colour-blind safe?",

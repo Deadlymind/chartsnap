@@ -2,6 +2,7 @@
 import { CopyPlus, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { t } from "@/i18n";
+import { printed, useApple } from "@/kit";
 import { chartName } from "@/lib/chart/presentation";
 import type { ChartDoc } from "@/lib/chart/types";
 import { useLocale } from "@/use-locale";
@@ -23,6 +24,7 @@ interface Props {
 /** The charts that this browser keeps. */
 export function SavedDialog({ open, onClose, charts, current, onOpen, onDuplicate, onDelete }: Props) {
   const lang = useLocale();
+  const apple = useApple();
   const [gone, setGone] = useState<{ name: string; back: () => void } | null>(null);
   const day = useMemo(() => new Intl.DateTimeFormat(lang === "en" ? "en-GB" : lang, { dateStyle: "medium" }), [lang]);
   return (
@@ -54,7 +56,9 @@ export function SavedDialog({ open, onClose, charts, current, onOpen, onDuplicat
         ) : null}
       </p>
       {charts.length === 0 ? (
-        <p className="nothing">No saved charts yet. Press Save (or Ctrl+S) to keep the one you are working on.</p>
+        <p className="nothing" translate="no">
+          {t("No saved charts yet. Press Save, or {keys}, to keep the one you are working on.", { keys: printed("mod+s", apple).join(apple ? "" : "+") })}
+        </p>
       ) : (
         <ul className="contact">
           {charts.map((doc) => {

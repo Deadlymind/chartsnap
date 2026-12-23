@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatValue, honestShare, niceScale, niceScaleFixed, pinScale, snugScale, stepDecimals } from "./format";
+import { fitText, formatValue, honestShare, niceScale, niceScaleFixed, pinScale, shareDecimals, snugScale, stepDecimals } from "./format";
 import type { NumberFormat } from "./types";
 
 const plain: NumberFormat = { decimals: "auto", separators: "1,234.5", prefix: "", suffix: "", compact: "auto" };
@@ -12,6 +12,8 @@ describe("printing numbers", () => {
     expect(print("1.234,5")).toBe("1.234.567,5");
     expect(print("1 234,5")).toBe("1\u202f234\u202f567,5");
     expect(print("1234.5")).toBe("1234567.5");
+    expect(print("1\u2019234.5")).toBe("1\u2019234\u2019567.5");
+    expect(print("12,34,567.8")).toBe("12,34,567.5");
   });
 
   it("shortens large numbers without inventing 1,000k", () => {
@@ -78,6 +80,18 @@ describe("axes", () => {
     expect(honestShare(100, 0)).toEqual({ pct: 100, decimals: 0 });
     expect(honestShare(0.004, 1)).toEqual({ pct: 0.004, decimals: 3 });
     expect(honestShare(42.3, 0)).toEqual({ pct: 42.3, decimals: 0 });
+  });
+
+  it("prints shares of one whole so that they add up", () => {
+    // Eight times 13 would be 104, eight times 12.5 is 100.
+    expect(shareDecimals(Array.from({ length: 8 }, () => 12.5))).toBe(1);
+    expect(shareDecimals([50, 25, 25])).toBe(0);
+    // Three thirds never do, with or without a decimal.
+    expect(shareDecimals([100 / 3, 100 / 3, 100 / 3])).toBe(0);
+  });
+
+  it("calls a fit perfect only when it is", () => {
+    expect([1, 0.996, -0.9996, 0.99999, 0.5].map((r) => fitText(r, plain))).toEqual(["1.00", "0.996", "\u22120.9996", "0.9999", "0.50"]);
   });
 
   it("counts the decimals of a step", () => {

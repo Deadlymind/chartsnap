@@ -129,7 +129,7 @@ export function Editor() {
   };
   const paste = (table: Trimmed) => {
     const { rows, said } = take(table);
-    arrived(t("Pasted {rows}", { rows }), table, said);
+    arrived({ table, rows, said });
   };
 
   const openFile = async (file: File) => {
@@ -142,7 +142,7 @@ export function Editor() {
         setBooks((now) => [{ id, name, sheets }, ...now].slice(0, BOOKS));
         said.unshift(plural(sheets.length - 1, "The file has {count} more worksheet. Choose it above the table.", "The file has {count} more worksheets. Choose one above the table."));
       }
-      arrived(t("Opened {file} with {rows}", { file: file.name, rows }), sheets[0], said);
+      arrived({ table: sheets[0], rows, said, file: file.name });
     } catch (error) {
       toast.error(t("{file} could not be opened", { file: file.name }), { description: t(error instanceof Error ? error.message : "That file could not be read.") });
     }
@@ -156,7 +156,7 @@ export function Editor() {
     if (!book) return;
     const { doc: next, said } = takeTable(doc, book.sheets[at], book.name);
     commit({ ...next, sheet: { book: book.id, at } });
-    arrived(t("Opened {file} with {rows}", { file: book.sheets[at].name, rows: dataRows(next.data) }), book.sheets[at], said);
+    arrived({ table: book.sheets[at], rows: dataRows(next.data), said, file: book.sheets[at].name });
   };
 
   const store = (list: ChartDoc[]) => {
@@ -172,7 +172,7 @@ export function Editor() {
     const now = { ...doc, updatedAt: kept.updatedAt };
     stored.add(now);
     amend(now);
-    toast.success("Chart saved in this browser", { id: "kept", description: other ? t("Another tab had saved a different version. It is kept as “{name}”.", { name: chartName(other) }) : t("Open it again from Saved charts.") });
+    toast.success("Chart saved in this browser", { id: "kept", description: other ? t("The saved chart had changed since you opened it. That version is kept as “{name}”.", { name: chartName(other) }) : t("Open it again from Saved charts.") });
   };
   const duplicate = (from: ChartDoc) => {
     const copy = duplicateDoc(from);
@@ -276,6 +276,7 @@ export function Editor() {
     { id: "open", title: t("Open file"), group: chart, keys: "mod+o", run: pick, also: "csv excel xlsx" },
     { id: "png", title: t("Download PNG"), group: chart, keys: "mod+e", run: () => void out.png(out.usual), also: "export image" },
     { id: "svg", title: t("Download SVG"), group: chart, run: () => void out.svg(), also: "export vector" },
+    { id: "pdf", title: t("Download PDF"), group: chart, run: () => void out.pdf(), also: "export page" },
     { id: "print", title: t("Print"), group: chart, keys: "mod+p", run: () => window.print(), also: "pdf paper" },
     { id: "headline", title: t("Write the headline"), group: chart, keys: "h", run: takeUpPen },
     { id: "strongest", title: t("Let the numbers write the headline"), group: chart, run: () => set({ story: AUTO_STORY }), when: found.length > 0 },

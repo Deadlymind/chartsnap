@@ -210,13 +210,14 @@ export function Grid({ lit }: { lit: { row: number } | null }) {
     [addRow, go, last, width],
   );
 
+  const { decimal } = ds;
   /** Several cells fill the table from the one with the cursor. Over the first cell they replace the whole table. */
   const paste = useCallback<Paste>(
     (event, row, col) => {
       const text = event.clipboardData.getData("text/plain");
       if (!/[\t\n\r]/.test(text.trim())) return;
       event.preventDefault();
-      const block = parseDelimited(text, text.includes("\t") ? "\t" : detectDelimiter(text), false);
+      const block = parseDelimited(text, text.includes("\t") ? "\t" : detectDelimiter(text, decimal === "comma"), false);
       while (block.length > 0 && block[block.length - 1].every((cell) => cell === "")) block.pop();
       if (block.length === 0) return;
       const { cells: old, hasHeader: headed } = latest.current.data;
@@ -225,14 +226,14 @@ export function Grid({ lit }: { lit: { row: number } | null }) {
         const table = tableOf(text);
         const next = takeTable(latest.current, table);
         edit(() => next.doc);
-        arrived(t("Pasted {rows}", { rows: dataRows(next.doc.data) }), table, next.said);
+        arrived({ table, rows: dataRows(next.doc.data), said: next.said });
         return;
       }
       const fits = block.slice(0, MAX_ROWS + body - row).map((line) => line.slice(0, MAX_COLS - col));
       edit((now) => ({ ...now, data: writeCells(now.data, row, col, fits) }));
       toast.success(t("Pasted {size} cells", { size: `${fits.length} × ${Math.max(...fits.map((line) => line.length))}` }));
     },
-    [body, edit],
+    [body, edit, decimal],
   );
 
   const drop = (row: number) => edit((now): typeof now => ({ ...now, data: rows > 1 ? dropRow(now.data, row) : blankRow(now.data, row) }));

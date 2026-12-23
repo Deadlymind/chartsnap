@@ -1,6 +1,7 @@
 import { locale, rtl, t } from "@/i18n";
 import { picture } from "@/kit/picture";
 import { fontRules } from "./fonts";
+import { pdfOf } from "./pdf";
 import type { Scene } from "./render";
 import { serialize, type SvgNode } from "./svg";
 import type { FontId } from "./types";
@@ -36,8 +37,8 @@ export function maxPngScale(scene: Pick<Scene, "width" | "height">): number {
   return scale;
 }
 
-/** Rasterises the SVG at `scale` times its size. */
-export async function pngBlob(scene: Scene, scale: number, font: FontId): Promise<Blob> {
+/** Draws the SVG at `scale` times its size and hands the canvas on. */
+async function drawn<T>(scene: Scene, scale: number, font: FontId, use: (canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D) => Promise<T>): Promise<T> {
   const url = URL.createObjectURL(new Blob([await svgFile(scene, font)], { type: "image/svg+xml;charset=utf-8" }));
   try {
     const img = new Image();
@@ -54,12 +55,25 @@ export async function pngBlob(scene: Scene, scale: number, font: FontId): Promis
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error(t("This browser cannot draw the image."));
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    return await picture(canvas).catch(() => {
+    return await use(canvas, ctx).catch(() => {
       throw new Error(t("The image is too large for this browser."));
     });
   } finally {
     URL.revokeObjectURL(url);
   }
+}
+
+export const pngBlob = (scene: Scene, scale: number, font: FontId): Promise<Blob> => drawn(scene, scale, font, (canvas) => picture(canvas));
+
+/** Enough for a sharp print, and still a size that phones can draw. */
+const PDF_SCALE = 3;
+const PDF_PIXELS = 16_000_000;
+
+/** The chart on one page of its own size. */
+export function pdfBlob(scene: Scene, font: FontId, title: string): Promise<Blob> {
+  const { width, height } = scene;
+  const scale = Math.min(PDF_SCALE, Math.sqrt(PDF_PIXELS / (width * height)));
+  return drawn(scene, scale, font, async (canvas, ctx) => new Blob(await pdfOf(ctx.getImageData(0, 0, canvas.width, canvas.height), { width, height }, title), { type: "application/pdf" }));
 }
 
 const TOOLTIP_SCRIPT = `(function(){var f=document.currentScript.parentNode,s=f.querySelector("svg"),h=JSON.parse(f.querySelector('script[type="application/json"]').textContent),t=document.createElement("div");t.style.cssText="position:absolute;pointer-events:none;display:none;z-index:2;background:#0f2233;color:#fff;font:13px/1.45 'Libre Franklin',system-ui,-apple-system,Segoe UI,sans-serif;font-variant-numeric:tabular-nums;padding:8px 10px;max-width:260px";f.appendChild(t);function e(x){return String(x).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}s.addEventListener("pointermove",function(v){var el=v.target.closest&&v.target.closest("[data-h]"),d=el&&h[+el.getAttribute("data-h")];if(!d){t.style.display="none";return}t.innerHTML='<div dir="auto" style="font-weight:600;margin-bottom:2px">'+e(d.title)+"</div>"+d.rows.map(function(r){return'<div style="display:flex;gap:14px;justify-content:space-between"><span>'+(r.color?'<i style="display:inline-block;width:8px;height:8px;margin-inline-end:6px;background:'+e(r.color)+'"></i>':"")+"<bdi>"+e(r.label)+"</bdi></span><bdi>"+e(r.value)+"</bdi></div>"}).join("");t.style.display="block";var b=f.getBoundingClientRect(),x=v.clientX-b.left+14,y=v.clientY-b.top+14;if(x+t.offsetWidth>b.width)x=v.clientX-b.left-t.offsetWidth-14;t.style.left=Math.max(0,x)+"px";t.style.top=y+"px"});s.addEventListener("pointerleave",function(){t.style.display="none"})})();`;
