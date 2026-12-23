@@ -1,6 +1,6 @@
 "use client";
-import { useMemo } from "react";
-import { t } from "@/i18n";
+import { useLayoutEffect, useMemo, useRef } from "react";
+import { rtl, t } from "@/i18n";
 import { SPILLS } from "@/lib/chart/lessons";
 import { tiltedPie } from "@/lib/chart/tilt";
 import { useLocale } from "@/use-locale";
@@ -17,10 +17,23 @@ export function TiltedPie({ tilt, names }: { tilt: number; names: string[] }) {
   useLocale();
   const slices = useTilted(tilt);
   const title = t("Tea is the clear winner");
+  const head = useRef<SVGTextElement>(null);
+  // A longer sentence is set smaller, so that it ends where the line above it ends.
+  useLayoutEffect(() => {
+    const fit = () => {
+      const text = head.current;
+      if (!text) return;
+      text.style.fontSize = "";
+      const wide = text.getComputedTextLength();
+      if (wide > W - 32) text.style.fontSize = `${Math.floor((200 * (W - 32)) / wide) / 10}px`;
+    };
+    fit();
+    void document.fonts.ready.then(fit);
+  }, [title]);
   return (
     <svg className="tilted" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={title}>
       <rect x="16" y="16" width={W - 32} height="4" fill="var(--ink)" />
-      <text x="16" y="44" fontSize="20" fontWeight="900" fill="var(--ink)">
+      <text ref={head} x={rtl() ? W - 16 : 16} y="44" fontSize="20" fontWeight="900" fill="var(--ink)">
         {title}
       </text>
       {slices.map((slice, i) => (

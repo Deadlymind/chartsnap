@@ -332,7 +332,7 @@ export function Editor() {
           {PARTS.map(({ id, label, icon: Icon }) => (
             <button key={id} type="button" aria-pressed={part === id} onClick={() => show(id)}>
               <Icon size={20} strokeWidth={2} aria-hidden="true" />
-              {label}
+              {t(label)}
             </button>
           ))}
         </nav>

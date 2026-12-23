@@ -211,7 +211,7 @@ export function LookPanel() {
     <>
       <HouseStyles />
       <Colours />
-      <Group title="Type">
+      <Group title={t("Type")}>
         <Select wide label="Font" value={spec.font} options={fonts.map((font) => ({ ...font, own: true }))} onChange={(font) => set({ font })} />
         <Slider label="Text size" min={70} max={150} unit="%" value={percent(spec.textScale)} onChange={(value) => set({ textScale: value / 100 }, "text-size")} />
         <Slider label="Headline size" min={60} max={220} unit="%" value={percent(spec.titleScale)} onChange={(value) => set({ titleScale: value / 100 }, "title-size")} />

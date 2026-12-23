@@ -52,7 +52,7 @@ export function DataSheet({ open, onOpen, onHeight, onFile, onPaste, book, onWor
   };
 
   return (
-    <section ref={frame} className="data" aria-label="Data" data-open={open || undefined}>
+    <section ref={frame} className="data" aria-label={t("Data")} data-open={open || undefined}>
       <div
         className="data-rule"
         role="separator"
@@ -75,7 +75,7 @@ export function DataSheet({ open, onOpen, onHeight, onFile, onPaste, book, onWor
         onPointerCancel={release}
       />
       <header>
-        <h2>Data</h2>
+        <h2>{t("Data")}</h2>
         <button type="button" className="btn small" onClick={onPaste}>
           Paste data
         </button>
