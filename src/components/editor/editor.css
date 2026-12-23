@@ -1489,6 +1489,18 @@ body:has(.workspace) .top {
     display: inline-grid;
   }
 
+  /* Where "Download" is a longer word, the button gets a second line before it would leave the window. */
+  .bar-out,
+  .split .btn:first-child {
+    min-width: 0;
+  }
+
+  .split .btn:first-child {
+    padding-block: 4px;
+    line-height: 1.15;
+    white-space: normal;
+  }
+
   .stage {
     display: contents;
   }
@@ -1704,6 +1716,16 @@ body:has(.workspace) .top {
     background: var(--paper);
     color: var(--ink);
     box-shadow: inset 0 4px 0 var(--blue);
+  }
+}
+
+@media (max-width: 340px) {
+  .bar {
+    padding-inline: 8px;
+  }
+
+  .split .btn:first-child {
+    padding-inline: 8px;
   }
 }
 
