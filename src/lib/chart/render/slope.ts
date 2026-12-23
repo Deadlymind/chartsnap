@@ -69,7 +69,7 @@ export function drawSlope(c: Ctx, P: Prepared): void {
   }
   const when = overTime ? printed(P) : [];
   const heads = overTime ? [when[start], when[end]] : [first.name, last.name];
-  if (!overTime && P.series.length > 2) c.warnings.push(t('A slope chart shows two columns: "{first}" and "{last}".', { first: first.name, last: last.name }));
+  if (!overTime && P.series.length > 2) c.warnings.push(t("A slope chart shows two columns: “{first}” and “{last}”.", { first: first.name, last: last.name }));
   if (lost.length > 0) c.warnings.push(t("Left out, because one of two numbers is missing: {names}.", { names: fewOf(lost) }));
 
   const fr = frame(c, { items: [], pos: "none" });

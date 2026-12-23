@@ -63,7 +63,7 @@ export function drawHistogram(c: Ctx, P: Prepared): Bins | null {
   const series = P.series[0];
   const values = series.values.filter((v): v is number => v !== null);
   if (values.length === 0) {
-    emptyState(c, t('A histogram needs numbers, and "{name}" has none.', { name: series.name }));
+    emptyState(c, t("A histogram needs numbers, and “{name}” has none.", { name: series.name }));
     return null;
   }
   const fill = c.spot && c.spot.keys === null ? series.color : toneOf(c, P, 0, null);

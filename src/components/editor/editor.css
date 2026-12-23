@@ -621,7 +621,8 @@ body:has(.workspace) .top {
 }
 
 .table-view :is(th, td) {
-  padding: 7px 14px 7px 0;
+  padding-block: 7px;
+  padding-inline: 0 14px;
   border-bottom: 1px solid var(--rule);
   text-align: end;
 }
@@ -676,7 +677,8 @@ body:has(.workspace) .top {
   flex-wrap: wrap;
   align-items: center;
   gap: 2px;
-  padding: 4px 10px 4px 14px;
+  padding-block: 4px;
+  padding-inline: 14px 10px;
   border-bottom: 1px solid var(--rule);
 }
 
@@ -728,7 +730,8 @@ body:has(.workspace) .top {
 .grid {
   overflow: auto;
   overscroll-behavior: contain;
-  scroll-padding: 42px 10px 34px 60px;
+  scroll-padding-block: 42px 34px;
+  scroll-padding-inline: 60px 10px;
 }
 
 .grid table {
@@ -871,7 +874,8 @@ body:has(.workspace) .top {
 }
 
 .grid .add td {
-  padding: 6px 14px 10px 60px;
+  padding-block: 6px 10px;
+  padding-inline: 60px 14px;
   border: 0;
 }
 
@@ -981,7 +985,8 @@ body:has(.workspace) .top {
 .findings li > button:first-child {
   flex: 1;
   min-width: 0;
-  padding: 10px 8px 10px 10px;
+  padding-block: 10px;
+  padding-inline: 10px 8px;
   border: 0;
   border-inline-start: 4px solid transparent;
   background: transparent;
@@ -1266,7 +1271,8 @@ body:has(.workspace) .top {
 
 .peek :is(th, td) {
   max-width: 220px;
-  padding: 6px 14px 6px 0;
+  padding-block: 6px;
+  padding-inline: 0 14px;
   overflow: hidden;
   text-align: start;
   text-overflow: ellipsis;
@@ -1664,7 +1670,8 @@ body:has(.workspace) .top {
     z-index: 25;
     inset: auto 0 0;
     display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    /* A long word takes room from the others before it would break. */
+    grid-template-columns: repeat(6, minmax(min-content, 1fr));
     padding-block-end: env(safe-area-inset-bottom);
     border-top: 3px solid var(--ink);
     background: var(--ground);
@@ -1685,6 +1692,7 @@ body:has(.workspace) .top {
     font-weight: 700;
     line-height: 1.1;
     overflow: hidden;
+    overflow-wrap: normal;
     -webkit-tap-highlight-color: transparent;
   }
 

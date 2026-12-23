@@ -16,7 +16,7 @@ export function drawWaterfall(c: Ctx, P: Prepared): void {
   const [{ values, name, col }] = P.series;
   const steps = runningSteps(P.categories, values, spec.closing, t("Total"), spec.sums, col.decimals);
   if (steps.length === 0) {
-    emptyState(c, t('A waterfall needs numbers, and "{name}" has none.', { name }));
+    emptyState(c, t("A waterfall needs numbers, and “{name}” has none.", { name }));
     return;
   }
   for (const s of steps.filter((s) => s.odd).slice(0, 2)) {

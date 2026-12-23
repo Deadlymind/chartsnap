@@ -26,7 +26,7 @@ export function drawPie(c: Ctx, P: Prepared): void {
 
   let slices: Slice[] = printed(P).map((name, i) => ({ name, full: inFull(P, i), id: P.ids[i], row: P.rows[i], value: series.values[i] ?? 0 })).filter((s) => s.value > 0);
   if (slices.length === 0) {
-    emptyState(c, t('A pie needs positive numbers, and "{name}" has none.', { name: series.name }));
+    emptyState(c, t("A pie needs positive numbers, and “{name}” has none.", { name: series.name }));
     return;
   }
   if (slices.length < P.categories.length) c.warnings.push(t("Pie charts only show positive values: empty, zero and negative rows were left out."));

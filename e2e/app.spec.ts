@@ -610,6 +610,26 @@ test.describe("on a phone", () => {
     expect(png.bytes.subarray(1, 4).toString()).toBe("PNG");
     expect(problems).toEqual([]);
   });
+
+  test("keeps the words at the bottom whole on the smallest one, in languages with longer words", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    for (const lang of ["de", "fr", "ru"]) {
+      await page.goto(`/editor/?lang=${lang}`);
+      await settle(page);
+      await expect(page.locator("html")).toHaveAttribute("lang", lang);
+      const torn = await page.locator(".dock button").evaluateAll((buttons) =>
+        buttons.flatMap((button) => {
+          const range = document.createRange();
+          range.selectNodeContents(button);
+          const words = (button.textContent ?? "").trim();
+          const lines = new Set([...range.getClientRects()].filter((box) => box.height < 18).map((box) => Math.round(box.top)));
+          return lines.size > words.split(/\s+/).length || button.scrollWidth > button.clientWidth ? [words] : [];
+        }),
+      );
+      expect(torn, lang).toEqual([]);
+      expect(await overflow(page)).toEqual([]);
+    }
+  });
 });
 
 // Closer than the pictures of whole pages: each part of the front page as a visitor sees it.
