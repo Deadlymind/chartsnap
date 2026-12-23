@@ -247,6 +247,17 @@
   width: 100%;
 }
 
+/* The names are not equally long: "Pierścieniowy" needs more room than "Liniowy", and no name is torn. */
+html:not([lang="en"]) .kinds {
+  grid-template-columns: repeat(6, minmax(min-content, 1fr));
+}
+
+html:not([lang="en"]) .kinds label {
+  min-width: min-content;
+  overflow-wrap: normal;
+  hyphens: manual;
+}
+
 .kinds label:hover {
   border-color: var(--edge);
 }
@@ -300,6 +311,13 @@
 
   .picture {
     max-height: 64vw;
+  }
+}
+
+/* Six long names do not fit beside the table any more. */
+@media (max-width: 860px) {
+  html:not([lang="en"]) .kinds {
+    grid-template-columns: repeat(3, minmax(min-content, 1fr));
   }
 }
 

@@ -55,6 +55,24 @@
   color: var(--ink-2);
 }
 
+/* The word on the button stays whole: the picture above it gives way. */
+html:not([lang="en"]) .formats li {
+  min-width: min-content;
+}
+
+html:not([lang="en"]) .formats .btn {
+  overflow-wrap: normal;
+  hyphens: manual;
+}
+
+@media (min-width: 721px) and (max-width: 1140px) {
+  html:not([lang="en"]) .formats .btn {
+    flex-direction: column;
+    gap: 2px;
+    padding-inline: 6px;
+  }
+}
+
 /* The styles, each in its own type. */
 .looks {
   margin-block-end: clamp(28px, 3.4vw, 44px);

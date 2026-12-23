@@ -203,6 +203,17 @@ body:has(.workspace) .top {
   line-height: 1.2;
 }
 
+/* The Russian "Комбинированная" fills the whole column. */
+html:not([lang="en"]) .kinds-rail label {
+  grid-template-columns: 54px minmax(min-content, 1fr);
+  gap: 8px;
+}
+
+html:not([lang="en"]) .kinds-rail strong {
+  overflow-wrap: normal;
+  hyphens: manual;
+}
+
 .kinds-rail small {
   display: block;
   color: var(--ink-2);
