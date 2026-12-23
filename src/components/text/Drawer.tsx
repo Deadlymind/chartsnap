@@ -3,7 +3,7 @@ import { Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { asideOf, readKey, removeKeys, toast, writeKeys } from "@/kit";
 import { loadStyles, storeStyles, type HouseStyle } from "@/lib/chart/house";
-import { classicDraft, classicSaves, forgetCharts, loadSaved, putBack, putBackClassic, storeSaved } from "@/lib/chart/storage";
+import { classicDraft, classicSaves, forgetCharts, loadSaved, onlyClassic, putBack, putBackClassic, storeSaved } from "@/lib/chart/storage";
 import type { ChartDoc } from "@/lib/chart/types";
 import { DRAFT } from "@/lib/site";
 
@@ -15,14 +15,15 @@ interface Kept {
   styles: HouseStyle[];
   /** One for each of DRAFTS, or undefined. */
   drafts: unknown[];
-  /** The classic design keeps its own, and may have a chart open. */
+  /** The classic design keeps its own: charts that were deleted here, and one that is open there. */
   classic: ReturnType<typeof classicSaves>;
+  classicCharts: number;
   classicOpen: boolean;
 }
 
 async function look(): Promise<Kept> {
   const drafts = await Promise.all(DRAFTS.map((key) => readKey(key).catch(() => undefined)));
-  return { charts: loadSaved(), styles: loadStyles(), drafts, classic: classicSaves(), classicOpen: classicDraft() !== null };
+  return { charts: loadSaved(), styles: loadStyles(), drafts, classic: classicSaves(), classicCharts: onlyClassic().length, classicOpen: classicDraft() !== null };
 }
 
 /** What this browser keeps for the visitor, and the way to be rid of it. */
@@ -58,15 +59,16 @@ export function Drawer() {
     });
   };
 
+  const saved = kept ? kept.charts.length + kept.classicCharts : undefined;
   const unfinished = kept ? kept.drafts.filter(Boolean).length + Number(kept.classicOpen) : undefined;
-  const empty = !!kept && kept.charts.length === 0 && kept.styles.length === 0 && unfinished === 0;
+  const empty = saved === 0 && kept?.styles.length === 0 && unfinished === 0;
   return (
     <aside className="drawer" aria-labelledby="drawer">
       <h2 id="drawer">In the drawer on this device</h2>
       <p>This is everything ChartSnap has put away in this browser. Only you can open it.</p>
       <ul>
         <li>
-          Saved charts <b>{kept ? kept.charts.length : "–"}</b>
+          Saved charts <b>{saved ?? "–"}</b>
         </li>
         <li>
           Unfinished charts <b>{unfinished ?? "–"}</b>

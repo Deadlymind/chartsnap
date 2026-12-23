@@ -179,6 +179,17 @@ export interface LabelOptions {
 
 export const startsRTL = (text: string) => /^[^\p{L}]*[\p{Script=Arabic}\p{Script=Hebrew}]/u.test(text);
 
+/** Where a text stands without being cut off at the side. A chart may have no margin at all. */
+function inPicture(c: Ctx, text: string, x: number, o: LabelOptions): number {
+  const size = o.size ?? c.fs;
+  // Hardly any letter is wider than high, so most words need no measuring.
+  const most = text.length * size * 1.1;
+  if (o.rotate || (x >= most && x + most <= c.W)) return x;
+  const w = c.measure(text, size, o.weight ?? 400);
+  const from = o.anchor === "middle" ? x - w / 2 : o.anchor === "end" ? x - w : x;
+  return w > c.W ? x : x + clamp(from, 0, c.W - w) - from;
+}
+
 /** A text node. `y` is the baseline. */
 export function label(c: Ctx, text: string, x: number, y: number, o: LabelOptions = {}): SvgNode {
   // SVG start/end anchors are logical. Preserve the chart's physical alignment.
@@ -187,7 +198,7 @@ export function label(c: Ctx, text: string, x: number, y: number, o: LabelOption
   return textEl(text, {
     direction: rightToLeft ? "rtl" : "ltr",
     "unicode-bidi": "isolate",
-    x,
+    x: inPicture(c, text, x, o),
     y,
     "font-size": o.size ?? c.fs,
     "font-weight": o.weight && o.weight !== 400 ? o.weight : undefined,

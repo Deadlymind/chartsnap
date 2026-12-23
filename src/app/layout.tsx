@@ -10,7 +10,8 @@ import "@/styles/base.css";
 import "@/styles/controls.css";
 import "@/styles/shell.css";
 
-const franklin = Libre_Franklin({ variable: "--font-franklin", subsets: ["latin", "latin-ext", "cyrillic", "cyrillic-ext", "vietnamese"], display: "swap" });
+// Only the Latin letters are fetched ahead. The files with other alphabets come when a page shows such letters.
+const franklin = Libre_Franklin({ variable: "--font-franklin", subsets: ["latin"], display: "swap" });
 
 const title = `${siteConfig.name} — ${siteConfig.tagline}`;
 const card = { url: "/social/en.png", width: 1200, height: 630, alt: title };

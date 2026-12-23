@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { findSample, sampleDoc } from "./samples";
-import { classicDraft, classicSaves, forgetCharts, handOver, isUntouchedSample, loadSaved, normalizeDoc, putBack, putBackClassic, shelve, storeSaved, takeHandover } from "./storage";
+import { classicDraft, classicSaves, forgetCharts, handOver, isUntouchedSample, loadSaved, normalizeDoc, onlyClassic, putBack, putBackClassic, shelve, storeSaved, takeHandover } from "./storage";
 import { LEGACY_LOOK, defaultSpec, type ChartDoc } from "./types";
 
 const [OWN, CLASSIC, CLASSIC_OPEN] = ["chartsnap:charts:v2", "chartsnap:charts:v1", "chartsnap:current:v1"];
@@ -64,11 +64,14 @@ describe("a chart of the classic design", () => {
 
   it("does not come back when it is deleted here", () => {
     there(version("b", 6), version("a", 5));
+    expect(onlyClassic()).toEqual([]);
     storeSaved(loadSaved().filter((one) => one.id !== "a"));
     expect(here()).toEqual(["b Older"]);
+    expect(onlyClassic().map((one) => one.id)).toEqual(["a"]);
     storeSaved([]);
     expect(here()).toEqual([]);
     expect(JSON.parse(kept.get(CLASSIC) ?? "")).toHaveLength(2);
+    expect(onlyClassic()).toHaveLength(2);
   });
 
   it("takes the place of its older version, unless that was changed here", () => {

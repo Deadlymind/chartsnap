@@ -1,3 +1,35 @@
+/* On a phone the pages and the other design are in the menu. In most languages their names are longer than in
+   English, and there they are in it on a tablet, too. */
+:root {
+  --links: flex;
+  --menu: none;
+  --pages: none;
+}
+
+@media (max-width: 720px) {
+  :root {
+    --links: none;
+    --menu: inline-grid;
+    --pages: block;
+  }
+}
+
+@media (max-width: 860px) {
+  :root:not([lang="en"], [lang="hi"], [lang="it"], [lang="tr"], [lang="ur"], [lang="zh"]) {
+    --links: none;
+    --menu: inline-grid;
+    --pages: block;
+  }
+}
+
+@media (max-width: 1000px) {
+  :root:is([lang="es"], [lang="fr"], [lang="ru"], [lang="uk"]) {
+    --links: none;
+    --menu: inline-grid;
+    --pages: block;
+  }
+}
+
 .top {
   position: relative;
   z-index: 30;
@@ -20,8 +52,16 @@
   text-decoration: none;
 }
 
+/* Long words may break anywhere in the header, but not the name of the app and not the links. */
+header.top:has(.ld-lang) > .brand:first-child,
+header.top:has(.ld-lang) > nav:not([popover]) a:not([aria-label]) {
+  flex: none;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
 .top > nav:not([popover]) {
-  display: flex;
+  display: var(--links);
   align-items: center;
   gap: 4px;
 }
@@ -52,23 +92,32 @@
   margin-inline-start: auto;
 }
 
+.top .ld-design {
+  display: var(--links);
+}
+
 .top .menu-button {
-  display: none;
+  display: var(--menu);
+}
+
+/* The links move closer together before they leave for the menu. */
+@media (max-width: 800px) {
+  .top > nav:not([popover]) a {
+    padding-inline: 8px;
+    font-size: 0.875rem;
+  }
+}
+
+@media (max-width: 1060px) {
+  :root:not([lang="en"]) .top > nav:not([popover]) a {
+    padding-inline: 8px;
+    font-size: 0.875rem;
+  }
 }
 
 @media (max-width: 720px) {
   .top {
     min-height: 56px;
-  }
-
-  /* On a phone the pages and the other design are in the menu. */
-  .top > nav:not([popover]),
-  .top .ld-design {
-    display: none;
-  }
-
-  .top .menu-button {
-    display: inline-grid;
   }
 
   .top .brand {
@@ -82,10 +131,8 @@
 }
 
 /* Where the links stand in the header there is no menu, not even one left open on a smaller window. */
-@media (min-width: 721px) {
-  #pages {
-    display: none;
-  }
+#pages:popover-open {
+  display: var(--pages);
 }
 
 .foot {

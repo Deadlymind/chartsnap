@@ -112,20 +112,22 @@ function paint(c: Ctx, P: Prepared, steps: Step[], bare: boolean): boolean {
     const found = (rank === 2 && !bare ? [text, short] : [text]).flatMap((words) => {
       const w = c.measure(words, fs, weight);
       if (w > band * 2) return [];
-      // A number that is wider than the gap between its neighbours may step aside a little.
+      // A number that is wider than the gap between its neighbours may step aside a little, or away from the edge.
       const aside = Math.max(0, w / 2 + rim + barW / 2 - band) + c.hair;
-      const by = [0, aside, -aside].find((step) => {
-        const place = { x: cx(i) + step - w / 2 - rim, y: y - fs * 0.85, w: w + rim * 2, h: fs * 1.1 };
+      const edge = clamp(cx(i), w / 2, c.W - w / 2) - cx(i);
+      // The headline's number and the totals may also float a little higher.
+      const spots = (rank > 0 ? [0, 0.25, 0.5, 0.75] : [0]).flatMap((lift) => [0, aside, -aside, edge].map((step) => ({ words, x: cx(i) + step, y: y - fs * lift })));
+      return spots.filter((spot) => {
+        const place = { x: spot.x - w / 2 - rim, y: spot.y - fs * 0.85, w: w + rim * 2, h: fs * 1.1 };
         return place.x >= -rim && place.x + place.w <= c.W + rim && !c.taken.some((other) => overlap(other, place) > 0) && ![c.marks[i - 1], c.marks[i + 1]].some((mark) => mark && covers(mark, place) > 0);
-      });
-      return by === undefined ? [] : [{ words, x: cx(i) + by }];
+      }).slice(0, 1);
     })[0];
     if (!found) {
       lost++;
       continue;
     }
-    take(c, found.words, found.x, y, { anchor: "middle", weight });
-    words.push(label(c, found.words, found.x, y, { anchor: "middle", weight, fill }));
+    take(c, found.words, found.x, found.y, { anchor: "middle", weight });
+    words.push(label(c, found.words, found.x, found.y, { anchor: "middle", weight, fill }));
   }
   if (bare && lost > 0) return false;
   if (lost > 0 && spec.labels === "on") c.warnings.push(t("Some numbers are left out, because they would cover each other."));

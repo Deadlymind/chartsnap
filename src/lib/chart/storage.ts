@@ -168,6 +168,12 @@ export function putBack(list: ChartDoc[], chart: ChartDoc, at: number): ChartDoc
   return [...list.slice(0, place), chart, ...list.slice(place)];
 }
 
+/** Saved charts that only the classic design has any more: they were deleted here. */
+export function onlyClassic(): ChartDoc[] {
+  const own = loadSaved();
+  return chartsIn(CLASSIC_KEY).filter(({ id }) => !own.some((one) => one.id === id || one.classic?.id === id));
+}
+
 /** The chart that is open in the classic design, as text, or null when that is a sample as it came. */
 export function classicDraft(): string | null {
   const doc = normalizeDoc(read(CLASSIC_DRAFT_KEY));

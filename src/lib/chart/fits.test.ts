@@ -45,6 +45,18 @@ describe("which chart fits", () => {
     expect(pie("Name\tGain\nA\t5\nB\t-2\nC\t3")?.reason).toBe("Parts of a whole cannot be negative.");
   });
 
+  it.each<[ChartType, string, string]>([
+    ["bar", "Rows in an order read better from left to right.", "Age\tVisitors\n18–24\t30\n25–34\t10\n35–44\t90"],
+    ["area", "One amount from row to row: the filled area shows how much.", "Age\tVisitors\n18–24\t30\n25–34\t10\n35–44\t90"],
+    ["pie", "A few parts of one whole.", "Fruit\tShare\nPears\t40%\nApples\t35%\nFigs\t25%"],
+    ["pie", "The numbers are not parts of one whole.", "Fruit\tScore\nPears\t40%\nApples\t85%\nFigs\t25%"],
+    ["donut", "A circle shows only one of the columns.", "Meeting\tMinutes\tDecisions\nA\t30\t7\nB\t10\t9\nC\t90\t3"],
+    ["combo", "The numbers differ much in size, so one column gets its own axis.", "Meeting\tMinutes\tDecisions\nA\t30\t7\nB\t10\t9\nC\t90\t3"],
+    ["combo", "The columns have different units, so one gets its own axis.", "Fruit\tShare\tPrice\nPears\t40%\t€3\nApples\t85%\t€4\nFigs\t25%\t€3"],
+  ])("says of %s what is true of this table: %s", (type, reason, text) => {
+    expect(rank(text).find((fit) => fit.type === type)?.reason).toBe(reason);
+  });
+
   it("asks about the data and not about the chart on screen", () => {
     const sample = findSample("campaigns");
     if (!sample) throw new Error("The sample is gone.");

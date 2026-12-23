@@ -123,12 +123,31 @@ describe("a drawing", () => {
     }
   });
 
-  it("names the amount a narrow waterfall is about, and never sets two numbers on one place", () => {
+  it("cuts off no word at the side when it has no margin", () => {
+    for (const [width, height] of [[343, 300], [480, 330], [760, 380]]) {
+      for (const one of SAMPLES) {
+        for (const { id } of CHART_TYPES) {
+          const scene = paint(asKind(sampleDoc(one), id), { width, height, title: "", subtitle: "", source: "", margin: 0, textScale: textScaleFor(width, height, 12.5) });
+          for (const node of nodes(scene.svg)) {
+            if (node.tag !== "text" || node.attrs.transform) continue;
+            const wide = estimateWidth(node.text ?? "", Number(node.attrs["font-size"]), Number(node.attrs["font-weight"] ?? 400));
+            const anchor = node.attrs["text-anchor"] ?? "start";
+            const left = Number(node.attrs.x) - (anchor === "end" ? wide : anchor === "middle" ? wide / 2 : 0);
+            expect(left, `${one.id} as ${id}, ${width} wide: “${node.text}”`).toBeGreaterThan(-0.5);
+            expect(left + wide, `${one.id} as ${id}, ${width} wide: “${node.text}”`).toBeLessThan(width + 0.5);
+          }
+        }
+      }
+    }
+  });
+
+  it("names the amount and the total of a narrow waterfall, and never sets two numbers on one place", () => {
     const doc = sample("budget");
     for (const width of [230, 262, 330, 480, 900]) {
       const scene = paint(doc, { width, height: 400, margin: 0, textScale: textScaleFor(width, 400, 13) });
       const numbers = nodes(scene.svg).filter((node) => node.tag === "text" && /^[+−]?£/.test(node.text ?? ""));
-      expect(numbers.map((node) => node.text), `${width} wide`).toContain("−£980");
+      // 420 + 1,340 + 685 + 510 − 980 − 350 − 45 = 1,580
+      expect(numbers.map((node) => node.text), `${width} wide`).toEqual(expect.arrayContaining(["−£980", "£1,580"]));
       const boxes = numbers.map((node) => {
         const size = Number(node.attrs["font-size"]);
         const w = estimateWidth(node.text ?? "", size, Number(node.attrs["font-weight"]));

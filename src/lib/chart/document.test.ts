@@ -94,6 +94,25 @@ describe("another table", () => {
     expect([spec.title, spec.subtitle, spec.source, spec.palette, spec.font]).toEqual(["Boats we know", "", "Harbour office", "blues", "georgia"]);
   });
 
+  it("lends its first and last line to the chart, unless somebody wrote those words", () => {
+    const table = tableOf("Visitors at the harbour\n\nMonth\tVisitors\nJan\t10\nFeb\t20\nMar\t30\nSource: harbour office");
+    const empty = takeTable(blankDoc(), table);
+    expect(empty.doc.spec).toMatchObject({ subtitle: "Visitors at the harbour", source: "Source: harbour office" });
+    expect(empty.said).toEqual(["The line above the table is now the subtitle.", "The line below the table is now the source."]);
+    const mine = blankDoc();
+    const written = takeTable({ ...mine, spec: { ...mine.spec, subtitle: "My words", source: "My source" } }, table);
+    expect(written.doc.spec).toMatchObject({ subtitle: "My words", source: "My source" });
+    expect(written.said).toEqual(["The line above the table was left out: Visitors at the harbour", "The line below the table was left out: Source: harbour office"]);
+  });
+
+  it("goes by the name of its file, and otherwise keeps the name somebody gave the chart", () => {
+    const table = tableOf("Month\tVisitors\nJan\t10\nFeb\t20");
+    const named = { ...blankDoc(), name: "Harbour", seededName: false, copies: 2 };
+    expect(takeTable(named, table).doc).toMatchObject({ name: "Harbour", copies: 2 });
+    expect(takeTable(named, table, "visitors").doc).toMatchObject({ name: "visitors", copies: undefined });
+    expect(takeTable(blankDoc(), table).doc).toMatchObject({ name: "Untitled chart", seededName: true });
+  });
+
   it("prints its numbers the way it writes them", () => {
     const marks = (doc: ChartDoc, text: string) => takeTable(doc, tableOf(text)).doc.spec.number.separators;
     expect(marks(blankDoc(), "Ort;Umsatz\nKiel;1.250,5\nBonn;980,2")).toBe("1.234,5");

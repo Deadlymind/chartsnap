@@ -87,7 +87,7 @@ export function Sizes() {
       </ul>
 
       <div className="last">
-        <p>From the editor it also leaves as SVG with real text and its font inside, as a piece of HTML that shows values on hover, and as a cleaned table in CSV.</p>
+        <p>From the editor it also leaves as SVG with real text and its font inside, as a PDF, as a piece of HTML that shows values on hover, and as a cleaned table in CSV.</p>
         <Link href="/editor/" className="btn" data-tone="main" data-size="large" onClick={() => handOver(styled)}>
           Open this in the editor
         </Link>
