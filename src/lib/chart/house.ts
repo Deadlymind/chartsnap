@@ -126,7 +126,7 @@ export function loadStyles(): HouseStyle[] {
 }
 
 /** The visitor's own styles, for components that show them. */
-export const ownStyles = kept(KEY, loadStyles);
+export const ownStyles = kept([KEY], loadStyles);
 
 export function storeStyles(styles: HouseStyle[]): boolean {
   try {

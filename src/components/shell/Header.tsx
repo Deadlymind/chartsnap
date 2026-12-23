@@ -3,6 +3,7 @@ import { Menu } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { LanguageMenu } from "@/app/language";
+import { DesignSwitch } from "@/design/DesignSwitch";
 import { LoadoutButton } from "@/kit";
 import { navLinks } from "@/lib/site";
 import { ThemeButton } from "./ThemeButton";
@@ -32,6 +33,7 @@ export function Header() {
       </Link>
       <nav aria-label="Main">{links}</nav>
       <div className="tools">
+        <DesignSwitch here="new" />
         <LanguageMenu />
         <ThemeButton />
         <button type="button" className="icon menu-button" popoverTarget="pages" aria-label="Open menu">
@@ -41,6 +43,7 @@ export function Header() {
       </div>
       <nav id="pages" popover="auto" className="menu" aria-label="Pages" onClick={(event) => event.currentTarget.hidePopover()}>
         {links}
+        <DesignSwitch here="new" row />
       </nav>
     </header>
   );

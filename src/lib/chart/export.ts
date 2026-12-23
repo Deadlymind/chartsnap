@@ -38,7 +38,7 @@ export function maxPngScale(scene: Pick<Scene, "width" | "height">): number {
 }
 
 /** Draws the SVG at `scale` times its size and hands the canvas on. */
-async function drawn<T>(scene: Scene, scale: number, font: FontId, use: (canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D) => Promise<T>): Promise<T> {
+async function drawn<T>(scene: Scene, scale: number, font: FontId, make: (canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D) => Promise<T>): Promise<T> {
   const url = URL.createObjectURL(new Blob([await svgFile(scene, font)], { type: "image/svg+xml;charset=utf-8" }));
   try {
     const img = new Image();
@@ -55,7 +55,7 @@ async function drawn<T>(scene: Scene, scale: number, font: FontId, use: (canvas:
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error(t("This browser cannot draw the image."));
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    return await use(canvas, ctx).catch(() => {
+    return await make(canvas, ctx).catch(() => {
       throw new Error(t("The image is too large for this browser."));
     });
   } finally {

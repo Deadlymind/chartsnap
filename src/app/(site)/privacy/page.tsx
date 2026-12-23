@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Drawer } from "@/components/text/Drawer";
+import { DesignNote } from "@/design/DesignSwitch";
 import "@/components/text/text.css";
 
 export const metadata: Metadata = {
@@ -8,7 +9,7 @@ export const metadata: Metadata = {
   alternates: { canonical: "/privacy/" },
 };
 
-const sections: { title: string; body: string[] }[] = [
+const sections: { title: string; body: string[]; cookie?: boolean }[] = [
   {
     title: "The short version",
     body: ["ChartSnap never receives your data. Everything you paste, type or open is read and drawn by code running inside your own browser tab. We have no servers that process data, no database and no user accounts."],
@@ -31,9 +32,11 @@ const sections: { title: string; body: string[] }[] = [
   },
   {
     title: "Cookies and local storage",
+    cookie: true,
     body: [
       "ChartSnap does not use tracking or advertising cookies. Your browser stores your language and theme preferences, the chart you are working on, the charts you save and your house styles. You can reload the page without losing your work.",
       "Saved charts include the data you entered for them. They stay on this device and are never synced or sent anywhere. You can delete single charts from the list of saved charts, or everything at once on this page.",
+      "The two designs of ChartSnap keep separate lists. A chart you save in the classic design appears here as well, and deleting it here does not delete it there. Clearing the saved work on this page empties both.",
     ],
   },
   {
@@ -75,6 +78,7 @@ export default function PrivacyPage() {
               {s.body.map((p) => (
                 <p key={p}>{p}</p>
               ))}
+              {s.cookie ? <DesignNote /> : null}
             </div>
           ))}
         </section>

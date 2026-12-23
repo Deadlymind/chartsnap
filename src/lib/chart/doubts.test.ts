@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { doubtsOf } from "./doubts";
 import { buildDataset, importGrid, tableOf } from "./parse";
 import type { Home } from "./types";

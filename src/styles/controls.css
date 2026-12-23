@@ -345,7 +345,7 @@
   opacity: 0;
 }
 
-.menu :is(button, a):not([class]) {
+.menu :is(button, a):is(:not([class]), .ld-design-row) {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -362,11 +362,11 @@
   text-decoration: none;
 }
 
-.menu :is(button, a):not([class], :disabled):is(:hover, :focus-visible) {
+.menu :is(button, a):is(:not([class], :disabled), .ld-design-row):is(:hover, :focus-visible) {
   background: var(--wash);
 }
 
-.menu :is(button, a):not([class]):focus-visible {
+.menu :is(button, a):is(:not([class]), .ld-design-row):focus-visible {
   outline-offset: -3px;
 }
 

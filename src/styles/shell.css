@@ -61,7 +61,9 @@
     min-height: 56px;
   }
 
-  .top > nav:not([popover]) {
+  /* On a phone the pages and the other design are in the menu. */
+  .top > nav:not([popover]),
+  .top .ld-design {
     display: none;
   }
 

@@ -23,9 +23,13 @@ It works with mouse, touch and keyboard (press `?` for the shortcuts, Ctrl K for
 
 A table can have 5,000 rows and 60 columns, a file 25 MB. That is far more than a chart can show and far less than a database: ChartSnap is for making a point, not for searching millions of rows.
 
+## Two designs
+
+Two designs of this app live at the same address: the classic one, which visitors see first, and this new one. The button in the header changes between them, and a cookie remembers the choice. The branch `new-design` holds the finished state of the new design, [`main`](https://github.com/Deadlymind/chartsnap/tree/main) the classic one. `.github/workflows/publish.yml` on `main` builds both and publishes them together, and `src/design/` explains how the change works. Charts saved in the classic design appear in this one too, which reads them there and never changes them.
+
 ## Privacy
 
-The app is a folder of static files. There is no server that could receive a table, no account, no statistics and no cookies. Saved charts, the draft and house styles stay in the storage of your browser until you delete them, one by one or all at once on the [privacy page](https://chartsnap.deadlymind.com/privacy/).
+The app is a folder of static files. There is no server that could receive a table, no account and no statistics. The one cookie there is remembers the design if you change it. Saved charts, the draft and house styles stay in the storage of your browser until you delete them, one by one or all at once on the [privacy page](https://chartsnap.deadlymind.com/privacy/).
 
 ## How it is built
 
@@ -62,6 +66,6 @@ npm run check    # lint, types, unit tests and the static build in out/
 npm run e2e      # the built site in Chrome, after npm run build
 ```
 
-A push to `main` runs the checks on GitHub and publishes the site.
+A push runs the checks on GitHub, and a push to `main` publishes the site.
 
 ChartSnap is part of [Loadout](https://deadlymind.com/en/loadout), a set of free tools that run in the browser.

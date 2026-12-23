@@ -3,7 +3,7 @@ import { Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { asideOf, readKey, removeKeys, toast, writeKeys } from "@/kit";
 import { loadStyles, storeStyles, type HouseStyle } from "@/lib/chart/house";
-import { forgetCharts, loadSaved, putBack, storeSaved } from "@/lib/chart/storage";
+import { classicDraft, classicSaves, forgetCharts, loadSaved, putBack, putBackClassic, storeSaved } from "@/lib/chart/storage";
 import type { ChartDoc } from "@/lib/chart/types";
 import { DRAFT } from "@/lib/site";
 
@@ -15,11 +15,14 @@ interface Kept {
   styles: HouseStyle[];
   /** One for each of DRAFTS, or undefined. */
   drafts: unknown[];
+  /** The classic design keeps its own, and may have a chart open. */
+  classic: ReturnType<typeof classicSaves>;
+  classicOpen: boolean;
 }
 
 async function look(): Promise<Kept> {
   const drafts = await Promise.all(DRAFTS.map((key) => readKey(key).catch(() => undefined)));
-  return { charts: loadSaved(), styles: loadStyles(), drafts };
+  return { charts: loadSaved(), styles: loadStyles(), drafts, classic: classicSaves(), classicOpen: classicDraft() !== null };
 }
 
 /** What this browser keeps for the visitor, and the way to be rid of it. */
@@ -42,6 +45,7 @@ export function Drawer() {
         label: "Undo",
         onClick: () => {
           // What has been saved in the meantime stays.
+          putBackClassic(gone.classic);
           storeSaved(gone.charts.reduce(putBack, loadSaved()));
           const styles = loadStyles();
           storeStyles([...styles, ...gone.styles.filter((one) => !styles.some((style) => style.id === one.id))]);
@@ -54,7 +58,7 @@ export function Drawer() {
     });
   };
 
-  const unfinished = kept?.drafts.filter(Boolean).length;
+  const unfinished = kept ? kept.drafts.filter(Boolean).length + Number(kept.classicOpen) : undefined;
   const empty = !!kept && kept.charts.length === 0 && kept.styles.length === 0 && unfinished === 0;
   return (
     <aside className="drawer" aria-labelledby="drawer">

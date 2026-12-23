@@ -8,7 +8,8 @@ export interface Kept<T> {
   changed: () => void;
 }
 
-export function kept<T>(key: string, read: () => T): Kept<T> {
+/** `keys` are the places in the storage that the value is made of. */
+export function kept<T>(keys: readonly string[], read: () => T): Kept<T> {
   let known: { value: T } | null = null;
   const listeners = new Set<() => void>();
   const changed = () => {
@@ -16,7 +17,7 @@ export function kept<T>(key: string, read: () => T): Kept<T> {
     for (const listener of listeners) listener();
   };
   const elsewhere = (event: StorageEvent) => {
-    if (event.key === key || event.key === null) changed();
+    if (event.key === null || keys.includes(event.key)) changed();
   };
   return {
     get: () => (known ??= { value: read() }).value,

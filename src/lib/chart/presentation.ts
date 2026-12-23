@@ -43,7 +43,7 @@ export function namedDoc(doc: ChartDoc): ChartDoc {
 }
 
 export function duplicateDoc(doc: ChartDoc): ChartDoc {
-  return { ...namedDoc(doc), copies: (doc.copies ?? 0) + 1, id: uid(), updatedAt: Date.now() };
+  return { ...namedDoc(doc), classic: undefined, copies: (doc.copies ?? 0) + 1, id: uid(), updatedAt: Date.now() };
 }
 
 const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];

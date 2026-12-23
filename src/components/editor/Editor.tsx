@@ -2,7 +2,7 @@
 import { ChartNoAxesColumn, Heading, Palette, SlidersHorizontal, StickyNote, Table2, type LucideIcon } from "lucide-react";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { plural, t } from "@/i18n";
-import { toast, useCommands, useDraft, useHistory, useIntake } from "@/kit";
+import { toast, useClassicWork, useCommands, useDraft, useHistory, useIntake } from "@/kit";
 import { AUTO_STORY, blankDoc, datasetOf, healSpec, takeTable } from "@/lib/chart/document";
 import { draw, readSpec } from "@/lib/chart/draw";
 import { asKind, isKind } from "@/lib/chart/examples";
@@ -12,7 +12,7 @@ import type { Trimmed } from "@/lib/chart/parse";
 import { chartName, dataRows, duplicateDoc, editSpec, namedDoc, presentData } from "@/lib/chart/presentation";
 import { readInBackground } from "@/lib/chart/reader";
 import { SAMPLES, findSample, sampleDoc } from "@/lib/chart/samples";
-import { loadSaved, normalizeDoc, putBack, savedCharts, shelve, storeSaved, takeHandover, takeOldDraft } from "@/lib/chart/storage";
+import { classicDraft, loadSaved, normalizeDoc, putBack, savedCharts, shelve, storeSaved, takeHandover } from "@/lib/chart/storage";
 import { uid, type ChartDoc, type ChartSpec } from "@/lib/chart/types";
 import { DRAFT } from "@/lib/site";
 import { useLocale } from "@/use-locale";
@@ -202,7 +202,7 @@ export function Editor() {
       address.searchParams.delete("kind");
       window.history.replaceState(window.history.state, "", address);
     }
-    const first = sample ? (isKind(kind) ? asKind(sampleDoc(sample), kind) : sampleDoc(sample)) : (takeHandover() ?? takeOldDraft());
+    const first = sample ? (isKind(kind) ? asKind(sampleDoc(sample), kind) : sampleDoc(sample)) : takeHandover();
     if (!first) return;
     brought.current = true;
     if (first instanceof File) {
@@ -230,6 +230,17 @@ export function Editor() {
     // Until something is changed, the draft of last time stays where it is.
     untouched.add(doc);
     toast("Your last chart is still here.", { id: "last", duration: 14_000, action: { label: "Open it", onClick: () => open(found) } });
+  });
+  /** Nobody has done anything yet, and nobody has brought anything along. */
+  const bare = doc === START && !canUndo;
+  useClassicWork("chart", {
+    ready: draft.ready,
+    empty: bare,
+    read: classicDraft,
+    open: (text) => {
+      const found = normalizeDoc(JSON.parse(text));
+      if (found) (bare ? reset : open)(found);
+    },
   });
 
   const state = safe

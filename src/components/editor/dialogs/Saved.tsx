@@ -25,15 +25,13 @@ interface Props {
 export function SavedDialog({ open, onClose, charts, current, onOpen, onDuplicate, onDelete }: Props) {
   const lang = useLocale();
   const apple = useApple();
+  /** The last one that was deleted. It can come back as long as the editor is open, whatever has been done since. */
   const [gone, setGone] = useState<{ name: string; back: () => void } | null>(null);
   const day = useMemo(() => new Intl.DateTimeFormat(lang === "en" ? "en-GB" : lang, { dateStyle: "medium" }), [lang]);
   return (
     <Dialog
       open={open}
-      onClose={() => {
-        setGone(null);
-        onClose();
-      }}
+      onClose={onClose}
       title="Saved charts"
       intro="Kept in this browser only. Clearing your browsing data for this site removes them."
       className="wide"

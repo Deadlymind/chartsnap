@@ -1,13 +1,15 @@
+import { fromClassic } from "@/kit/classic";
 import { kept } from "../kept";
 import { duplicateDoc } from "./presentation";
 import { SAMPLES, sampleDoc } from "./samples";
 import { LEGACY_LOOK, defaultSpec, emptyData, uid, type ChartDoc, type ChartSpec, type Claim, type Facts } from "./types";
 
-const SAVED_KEY = "chartsnap:charts:v1";
-/** The draft of version 1. It moves to the shared draft store the first time it is found. */
-const OLD_DRAFT_KEY = "chartsnap:current:v1";
+const SAVED_KEY = "chartsnap:charts:v2";
 /** What a visitor made on the home page, on its way to the editor. */
 const HANDOVER_KEY = "chartsnap:handover";
+/** The saved charts and the open chart of the classic design. They belong to it: this design only reads them. */
+const CLASSIC_KEY = "chartsnap:charts:v1";
+const CLASSIC_DRAFT_KEY = "chartsnap:current:v1";
 
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
@@ -41,11 +43,13 @@ export function normalizeDoc(raw: unknown): ChartDoc | null {
   spec.checked = readFacts(given.checked);
   const data = raw.data as Partial<ChartDoc["data"]>;
   const cells = (data.cells as unknown[]).map((row) => (Array.isArray(row) ? row.map((c) => String(c ?? "")) : []));
+  const { classic } = doc;
   return {
     id: typeof doc.id === "string" ? doc.id : uid(),
     name: typeof doc.name === "string" ? doc.name : "Untitled chart",
     seededName: doc.seededName === true || typeof doc.name !== "string",
     copies: doc.copies,
+    classic: isRecord(classic) && typeof classic.id === "string" && typeof classic.at === "number" ? { id: classic.id, at: classic.at } : undefined,
     updatedAt: typeof doc.updatedAt === "number" ? doc.updatedAt : Date.now(),
     data: { ...emptyData(), ...data, cells },
     spec,
@@ -61,23 +65,31 @@ export function isUntouchedSample(doc: ChartDoc): boolean {
   });
 }
 
-function read(key: string): unknown {
+function textIn(key: string): string | null {
   try {
-    const raw = window.localStorage.getItem(key);
-    return raw ? JSON.parse(raw) : null;
+    return window.localStorage.getItem(key);
   } catch {
     return null;
   }
 }
 
-function write(key: string, value: unknown): boolean {
+function read(key: string): unknown {
   try {
-    window.localStorage.setItem(key, JSON.stringify(value));
+    return JSON.parse(textIn(key) ?? "null");
+  } catch {
+    return null;
+  }
+}
+
+function writeText(key: string, text: string): boolean {
+  try {
+    window.localStorage.setItem(key, text);
     return true;
   } catch {
     return false;
   }
 }
+const write = (key: string, value: unknown) => writeText(key, JSON.stringify(value));
 
 function drop(key: string): boolean {
   try {
@@ -88,17 +100,49 @@ function drop(key: string): boolean {
   return true;
 }
 
-export function loadSaved(): ChartDoc[] {
-  const list = read(SAVED_KEY);
+function chartsIn(key: string): ChartDoc[] {
+  const list = read(key);
   if (!Array.isArray(list)) return [];
-  return list.map(normalizeDoc).filter((d): d is ChartDoc => d !== null);
+  // One without a name tag gets the same one every time it is read.
+  return list.map((raw, i) => normalizeDoc(isRecord(raw) ? { id: `${key}:${i}`, updatedAt: 0, ...raw } : raw)).filter((d): d is ChartDoc => d !== null);
+}
+
+/**
+ * Lays a chart of the classic design on top of the own ones, in place of the version that came from there before. One
+ * that has been changed here since then stays, and the new version lies beside it as a copy.
+ */
+function layIn(list: ChartDoc[], chart: ChartDoc): ChartDoc[] {
+  const classic = { id: chart.id, at: chart.updatedAt };
+  const before = list.find((one) => one.classic?.id === classic.id && one.classic.at === one.updatedAt);
+  if (before) return [{ ...chart, id: before.id, copies: before.id === chart.id ? chart.copies : before.copies, classic }, ...list.filter((one) => one !== before)];
+  const next = list.some((one) => one.id === chart.id) ? duplicateDoc(chart) : chart;
+  return [{ ...next, updatedAt: chart.updatedAt, classic }, ...list];
+}
+
+/** Charts of the classic design that are shown here, but found no room in the storage yet. */
+let waiting: (() => void) | null = null;
+
+/** The saved charts, together with those that were saved in the classic design since the last time. */
+export function loadSaved(): ChartDoc[] {
+  const own = chartsIn(SAVED_KEY);
+  // The classic design gives a chart a new time whenever it saves it, and leaves the others as they are.
+  const { news, taken } = fromClassic("charts", chartsIn(CLASSIC_KEY), ({ id, updatedAt }) => `${id} ${updatedAt}`);
+  if (news.length === 0) return own;
+  const all = news.reduceRight(layIn, own);
+  if (write(SAVED_KEY, all)) taken();
+  else waiting = taken;
+  return all;
 }
 
 /** The saved charts, for components that show them. */
-export const savedCharts = kept(SAVED_KEY, loadSaved);
+export const savedCharts = kept([SAVED_KEY, CLASSIC_KEY], loadSaved);
 
 export function storeSaved(docs: ChartDoc[]): boolean {
   const done = docs.length > 0 ? write(SAVED_KEY, docs) : drop(SAVED_KEY);
+  if (done) {
+    waiting?.();
+    waiting = null;
+  }
   savedCharts.changed();
   return done;
 }
@@ -124,11 +168,22 @@ export function putBack(list: ChartDoc[], chart: ChartDoc, at: number): ChartDoc
   return [...list.slice(0, place), chart, ...list.slice(place)];
 }
 
-/** The unfinished chart of an older version, once. */
-export function takeOldDraft(): ChartDoc | null {
-  const doc = normalizeDoc(read(OLD_DRAFT_KEY));
-  drop(OLD_DRAFT_KEY);
-  return doc && !isUntouchedSample(doc) ? doc : null;
+/** The chart that is open in the classic design, as text, or null when that is a sample as it came. */
+export function classicDraft(): string | null {
+  const doc = normalizeDoc(read(CLASSIC_DRAFT_KEY));
+  return doc && !isUntouchedSample(doc) ? JSON.stringify(doc) : null;
+}
+
+/** Everything the classic design keeps, letter by letter. */
+export const classicSaves = (): [key: string, text: string][] =>
+  [CLASSIC_KEY, CLASSIC_DRAFT_KEY].flatMap((key) => {
+    const text = textIn(key);
+    return text === null ? [] : [[key, text]];
+  });
+
+/** Gives the classic design back what was deleted together with the charts of this one. */
+export function putBackClassic(saves: [key: string, text: string][]): void {
+  for (const [key, text] of saves) if (textIn(key) === null) writeText(key, text);
 }
 
 /** Files, and charts that this browser refuses to store, wait in memory: the way to the editor does not reload the page. */
@@ -148,11 +203,10 @@ export function takeHandover(): ChartDoc | File | null {
   return normalizeDoc(sent.doc);
 }
 
-/** Forgets every chart kept in this browser. */
+/** Forgets every chart kept in this browser, those of the classic design too. */
 export function forgetCharts(): void {
-  drop(SAVED_KEY);
-  drop(OLD_DRAFT_KEY);
-  drop(HANDOVER_KEY);
+  for (const key of [SAVED_KEY, HANDOVER_KEY, CLASSIC_KEY, CLASSIC_DRAFT_KEY]) drop(key);
   parcel = null;
+  waiting = null;
   savedCharts.changed();
 }

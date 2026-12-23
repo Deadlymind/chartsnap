@@ -102,7 +102,72 @@ test.describe("a table on its way to a chart", () => {
   });
 });
 
+/** A chart the way the classic design stores it. */
+const classicChart = (id: string, name: string, title: string) => ({
+  id,
+  name,
+  seededName: false,
+  updatedAt: Date.UTC(2026, 3, 9),
+  data: { cells: [["Quarter", "Sales", "Margin"], ["Q1", "1,200", "12%"], ["Q2", "1,500", "15%"], ["Q3", "900", "9%"]], hasHeader: true, numberStyle: "auto", types: {}, sort: null, filters: [] },
+  spec: {
+    type: "combo", x: 0, series: [1, 2], lineSeries: [2], secondAxis: true, size: null, label: null, stack: "none", sort: "none", bins: 0, xScale: "auto", zero: false, smooth: false, points: false,
+    title, subtitle: "By quarter", source: "Source: the till", xTitle: "", yTitle: "", y2Title: "", sizePreset: "square", width: 1080, height: 1080, theme: "light", transparent: false, font: "georgia", textScale: 1,
+    palette: "snap", colors: { 1: "#7a3e8e" }, grid: "auto", legend: "auto", labels: "auto", number: { decimals: "auto", separators: "1,234.5", prefix: "", suffix: "", compact: "auto" }, annotations: [{ id: "a", kind: "line", axis: "value", value: "1000", label: "Goal" }],
+  },
+});
+
 test.describe("charts kept in the browser", () => {
+  test("those of the classic design open here, and stay as they are there", async ({ page }) => {
+    const problems = watch(page);
+    const before = { "chartsnap:charts:v1": JSON.stringify([classicChart("one", "Till", "Summer paid for the year"), classicChart("two", "Second till", "The other shop")]), "chartsnap:current:v1": JSON.stringify(classicChart("three", "Half done", "Not finished yet")) };
+    await page.addInitScript((entries) => {
+      for (const [key, text] of Object.entries(entries)) if (localStorage.getItem(key) === null) localStorage.setItem(key, text);
+    }, before);
+    await page.goto("/editor/");
+    await settle(page);
+    // The one that is open there is on the desk, with its size, its words and its goal.
+    const open = chart(page, /“Not finished yet”\. Sales and Margin by Quarter, 3 rows\. Highest: Q2, Sales: 1,500/);
+    await expect(open).toBeVisible();
+    for (const words of ["By quarter", "Source: the till", "Goal"]) await expect(open.locator("text", { hasText: words })).toHaveCount(1);
+    await expect(page.locator(".dim").getByRole("spinbutton", { name: "Height in pixels" })).toHaveValue("1080");
+    await page.waitForTimeout(400);
+    await shoot(page, "chartsnap-classic-chart");
+    const list = await savedCharts(page, 2);
+    await list.getByRole("button", { name: /^Second till/ }).click();
+    await expect(chart(page, /“The other shop”/)).toBeVisible();
+    await cell(page, 1, "B").fill("9,999");
+    await save(page);
+    await savedCharts(page, 2);
+    await list.getByRole("button", { name: "Delete Till" }).click();
+    await expect(list.getByRole("listitem")).toHaveCount(1);
+    await page.reload();
+    await settle(page);
+    await savedCharts(page, 1);
+    expect(await page.evaluate((keys) => Object.fromEntries(keys.map((key) => [key, localStorage.getItem(key)])), Object.keys(before))).toEqual(before);
+    expect(problems).toEqual([]);
+  });
+
+  test("all of them can be cleared, and come back when that was a mistake", async ({ page }) => {
+    await page.goto("/editor/?sample=bakery");
+    await settle(page);
+    await save(page);
+    await cell(page, 1, "B").fill("4,100");
+    await expect(page.locator(".bar").getByText("Draft kept in this browser")).toBeVisible();
+    await page.goto("/privacy/");
+    await settle(page);
+    const drawer = page.getByRole("complementary", { name: "In the drawer on this device" });
+    await expect(drawer).toContainText("Saved charts 1");
+    await expect(drawer).toContainText("Unfinished charts 1");
+    await drawer.getByRole("button", { name: "Clear saved work" }).click();
+    await expect(drawer.getByText("The drawer is empty.")).toBeVisible();
+    await expect(drawer).toContainText("Saved charts 0");
+    await page.getByRole("button", { name: "Undo" }).click();
+    await expect(drawer).toContainText("Saved charts 1");
+    await expect(drawer).toContainText("Unfinished charts 1");
+    await page.goto("/editor/");
+    await expect(chart(page, /Highest: Sourdough loaf: 4,100/)).toBeVisible();
+  });
+
   test("a deleted one comes back beside everything saved since", async ({ page }) => {
     await page.goto("/editor/?sample=channels");
     await settle(page);

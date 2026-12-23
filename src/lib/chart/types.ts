@@ -285,6 +285,8 @@ export interface ChartDoc {
   name: string;
   seededName?: boolean;
   copies?: number;
+  /** The chart of the classic design that this one was taken from, and when that was saved. */
+  classic?: { id: string; at: number };
   updatedAt: number;
   data: DataState;
   spec: ChartSpec;
