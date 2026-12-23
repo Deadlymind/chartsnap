@@ -3,11 +3,12 @@
  * nothing is guessed and nothing leaves the page. Each finding brings its proof, the marks it
  * is about and, where it helps, something to draw on the chart.
  */
+import { t } from "@/i18n";
 import { readShape } from "../shape";
 import { uid, type Annotation, type ChartSpec, type Dataset, type Story } from "../types";
 import { linkFindings, pairFindings, raceFindings, tableFindings } from "./many";
 import { outlierFinding, peakFindings, rankFindings, shiftFinding, spreadFindings, stepFindings, trendFinding, waterfallFindings } from "./one";
-import { MOST_FINDINGS, speaker, walk, type Finding } from "./speak";
+import { MOST_FINDINGS, seriesName, speaker, walk, type Finding } from "./speak";
 
 export { doubtOf, factsOf } from "./check";
 export type { Finding } from "./speak";
@@ -22,30 +23,36 @@ export function findStories(ds: Dataset, spec: ChartSpec): Finding[] {
   if (type === "histogram") {
     out.push(...spreadFindings(ds, shape, say));
   } else if (type === "waterfall") {
-    out.push(...waterfallFindings(shape, walk(shape, shape.series[0]), say));
+    out.push(...waterfallFindings(shape, spec, say));
   } else if ((type === "scatter" || type === "bubble") && shape.x?.type === "number") {
     out.push(...linkFindings(ds, spec, shape, say));
-    // The names of the points still have a first and a last.
-    const x = spec.label !== null ? ds.columns[spec.label] : null;
-    if (x) {
-      const named = { ...shape, x, ordered: false };
-      out.push(...rankFindings(named, walk(named, shape.series[0]), say, type).filter((f) => !f.id.startsWith("last")));
-    }
+    // One of the points still comes out on top. What they add up to is not on show.
+    const x = spec.label !== null ? (ds.columns[spec.label] ?? null) : null;
+    if (x) out.push(...rankFindings({ ...shape, x, additive: false }, walk(shape, shape.series[0]), say, type).filter((f) => !f.id.startsWith("last")));
   } else {
     const single = type === "pie" || type === "donut";
     const series = single ? shape.series.slice(0, 1) : shape.series.slice(0, 6);
     const several = series.length > 1;
     // With several series on the chart, what happens between them comes first.
     const weight = several ? 0.72 : 1;
-    for (const col of series) {
-      const w = walk(shape, col);
+    const pairs = type === "slope" || (several && type !== "heatmap") ? pairFindings(shape, say, type) : [];
+    out.push(...pairs);
+    // A slope chart shows two moments and what changed from one to the other. What it does not show, it does not say.
+    const done = type === "slope" && pairs.length > 0;
+    for (const col of done ? [] : series) {
       // In a 100% stack only the shares are on show, and those are read from the whole table.
       if (spec.stack === "percent" && several) break;
-      const own = shape.ordered && !single ? [shiftFinding(shape, w, say), trendFinding(shape, w, say), ...stepFindings(shape, w, say), ...peakFindings(shape, w, say)] : rankFindings(shape, w, say, type);
-      for (const f of [...own, single ? null : outlierFinding(shape, w, say)]) if (f) out.push({ ...f, score: f.score * weight });
+      const alongX = shape.ordered && !single;
+      const w = walk(shape, col, !alongX);
+      const way = shape.repeats ? [] : [shiftFinding(shape, w, say), trendFinding(shape, w, say), ...stepFindings(shape, w, say)];
+      // "North made up 40% of the total" needs the name of the column, as soon as there are others.
+      const named = (f: Finding | null) => f && (several ? { ...f, title: t("{series}: {headline}", { series: seriesName(col), headline: f.title }) } : f);
+      const steps = way.map((f) => (f && /^(?:jump|drop):/.test(f.id) ? named(f) : f));
+      const own = alongX ? [...steps, ...peakFindings(shape, w, say)] : rankFindings(shape, w, say, type).map(named);
+      for (const f of [...own, single ? null : named(outlierFinding(shape, w, say))]) if (f) out.push({ ...f, score: f.score * weight });
     }
-    if (several) {
-      if (type !== "heatmap") out.push(...raceFindings(shape, say), ...pairFindings(shape, say, type));
+    if (several && !done) {
+      if (type !== "heatmap") out.push(...raceFindings(shape, say));
       out.push(...tableFindings(shape, say, spec));
     }
   }

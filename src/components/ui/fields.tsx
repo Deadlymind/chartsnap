@@ -1,5 +1,7 @@
 "use client";
 import { useId, useState, type ReactNode } from "react";
+import { readTyped } from "@/lib/chart/numbers";
+import type { NumberStyle } from "@/lib/chart/types";
 
 export interface Option<T extends string> {
   value: T;
@@ -84,9 +86,9 @@ export function Text({ label, hint, wide, value, onChange, placeholder, rows, nu
 }
 
 /** A number that may be left empty. It is taken over when it makes sense and stays as typed until then. */
-export function NumberField({ label, hint, wide, value, onChange, placeholder, min = -Infinity, max = Infinity, disabled }: FieldProps & { value: number | null; onChange: (value: number | null) => void; placeholder?: string; min?: number; max?: number; disabled?: boolean }) {
+export function NumberField({ label, hint, wide, value, onChange, placeholder, notation }: FieldProps & { value: number | null; onChange: (value: number | null) => void; placeholder?: string; notation: NumberStyle }) {
   const [typed, setTyped] = useState<string | null>(null);
-  const read = (text: string) => (text.trim() === "" ? null : Number(text.replace(/\s/g, "").replace(",", ".")));
+  const read = (text: string) => (text.trim() === "" ? null : (readTyped(text, notation) ?? NaN));
   const wrong = typed !== null && Number.isNaN(read(typed));
   return (
     <Text
@@ -94,21 +96,15 @@ export function NumberField({ label, hint, wide, value, onChange, placeholder, m
       hint={hint}
       wide={wide}
       numeric
-      disabled={disabled}
       placeholder={placeholder}
       invalid={wrong}
-      value={typed ?? (value === null ? "" : String(value))}
+      value={typed ?? (value === null ? "" : String(value).replace(".", notation === "comma" ? "," : "."))}
       onChange={(text) => {
         setTyped(text);
         const next = read(text);
-        if (next === null) onChange(null);
-        else if (Number.isFinite(next) && next >= min && next <= max) onChange(next);
+        if (next === null || Number.isFinite(next)) onChange(next);
       }}
-      onBlur={() => {
-        const next = typed === null ? null : read(typed);
-        if (next !== null && Number.isFinite(next)) onChange(Math.min(max, Math.max(min, next)));
-        setTyped(null);
-      }}
+      onBlur={() => setTyped(null)}
     />
   );
 }

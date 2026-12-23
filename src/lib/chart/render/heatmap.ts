@@ -4,7 +4,7 @@ import { el, truncate, type SvgNode } from "../svg";
 import { annotate } from "./annotate";
 import { addHit, fmtData, fmtFull, inFocus, inFull, label, layer, printed, sharedUnit, unitOf, NO_UNIT, type Ctx, type Prepared } from "./context";
 import { frame } from "./frame";
-import { r2, type Rect } from "./shapes";
+import { namedRows, r2, type Rect } from "./shapes";
 
 /** A table whose cells are coloured by their value. */
 export function drawHeatmap(c: Ctx, P: Prepared): void {
@@ -64,8 +64,8 @@ export function drawHeatmap(c: Ctx, P: Prepared): void {
     );
   });
   const every = Math.max(1, Math.ceil((fs * 1.15) / cellH));
-  for (let i = 0; i < n; i += every) {
-    const hot = !!c.spot?.keys?.has(P.categories[i]);
+  for (const i of namedRows(n, every, (i) => !!c.spot?.keys?.has(P.ids[i]))) {
+    const hot = !!c.spot?.keys?.has(P.ids[i]);
     axes.push(label(c, truncate(names[i], rowW, fs, hot ? 700 : 400, c.measure), left ? plot.x : gridX - fs * 0.8, gridY + cellH * (i + 0.5) + fs * 0.35, { anchor: left ? "start" : "end", weight: hot ? 700 : 400, fill: c.ink.ink }));
   }
   for (let i = 0; i < n; i++) {
@@ -86,7 +86,7 @@ export function drawHeatmap(c: Ctx, P: Prepared): void {
       marks.push(el("rect", { x, y, width: w, height: h, rx: radius, fill, style: both("fill", fill, dark), "data-h": hit }));
       c.marks.push({ key: `${s.col.index}:${P.rows[i]}`, col: s.col.index, row: P.rows[i], fill, shape: { kind: "box", x, y, w, h }, tip: { x: x + w / 2, y: y + h / 2 } });
       // Colour already means the value here, so the cell in focus gets a frame.
-      if (c.spot?.keys && inFocus(c, s.col.index, P.categories[i])) {
+      if (c.spot?.keys && inFocus(c, s.col.index, P.ids[i])) {
         rings.push(el("rect", { x: x - gap / 2, y: y - gap / 2, width: w + gap, height: h + gap, fill: "none", stroke: c.ink.ink, "stroke-width": c.hair * 3 }));
       }
       const text = fmtData(c, v, s.col, shared ?? unitOf(c, s.col));
@@ -106,8 +106,9 @@ export function drawHeatmap(c: Ctx, P: Prepared): void {
     const id = `ramp-${colors[0].slice(1)}-${colors[steps / 2].slice(1)}-${colors[steps].slice(1)}`;
     const barW = Math.min(gridW * 0.4, c.base * 15);
     const y = gridY + cellH * n + fs * 1.2;
-    const lowText = fmtData(c, min, P.series[0].col, shared ?? NO_UNIT);
-    const highText = fmtData(c, max, P.series[0].col, shared ?? NO_UNIT);
+    const colOf = (v: number) => (P.series.find((s) => s.values.includes(v)) ?? P.series[0]).col;
+    const lowText = fmtData(c, min, colOf(min), shared ?? NO_UNIT);
+    const highText = fmtData(c, max, colOf(max), shared ?? NO_UNIT);
     const x = gridX + c.measure(lowText, fs) + fs * 0.6;
     extra.push(
       el("defs", {}, [el("linearGradient", { id, x1: 0, y1: 0, x2: 1, y2: 0 }, colors.map((color, i) => el("stop", { offset: r2(i / steps), "stop-color": color, style: both("stop-color", color, dark[i]) })))]),

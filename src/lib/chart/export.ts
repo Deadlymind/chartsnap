@@ -1,4 +1,5 @@
 import { locale, rtl, t } from "@/i18n";
+import { picture } from "@/kit/picture";
 import { fontRules } from "./fonts";
 import type { Scene } from "./render";
 import { serialize, type SvgNode } from "./svg";
@@ -53,7 +54,9 @@ export async function pngBlob(scene: Scene, scale: number, font: FontId): Promis
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error(t("This browser cannot draw the image."));
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    return await new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error(t("The image is too large for this browser.")))), "image/png"));
+    return await picture(canvas).catch(() => {
+      throw new Error(t("The image is too large for this browser."));
+    });
   } finally {
     URL.revokeObjectURL(url);
   }

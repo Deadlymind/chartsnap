@@ -2,15 +2,17 @@
 import { useDeferredValue, useMemo, useState } from "react";
 import { locale, t } from "@/i18n";
 import { printCell } from "@/lib/chart/cell";
-import { buildDataset, importGrid, tableOf } from "@/lib/chart/parse";
+import { tableOf, type Trimmed } from "@/lib/chart/parse";
 import { columnCount, leftOut, rowCount, sampleText } from "@/lib/chart/presentation";
+import { arrive } from "@/lib/chart/tidy";
 import type { ColumnType, Dataset } from "@/lib/chart/types";
+import { homeOf } from "@/lib/home";
 import { Dialog } from "../../ui/Dialog";
 
 interface Props {
   open: boolean;
   onClose: () => void;
-  onUse: (rows: string[][]) => void;
+  onUse: (table: Trimmed) => void;
 }
 
 const KIND: Record<ColumnType, string> = { number: "Number", date: "Date", text: "Text" };
@@ -54,14 +56,14 @@ function Sheet({ onClose, onUse }: Omit<Props, "open">) {
   // A long table is read a moment after it has been pasted, so that the field never waits for it.
   const late = useDeferredValue(text);
   const table = useMemo(() => tableOf(late), [late]);
-  const ds = useMemo(() => (table.rows.length > 0 ? buildDataset(importGrid(table.rows)) : null), [table]);
+  const ds = useMemo(() => (table.rows.length > 0 ? arrive(table, homeOf()).ds : null), [table]);
   const said = ds ? (leftOut(table) ?? t("Read as {size}.", { size: `${rowCount(ds.totalRows)} × ${columnCount(ds.columns.length)}` })) : asked ? t("There is nothing to use yet. Paste some rows first.") : "";
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        const { rows } = tableOf(text);
-        if (rows.length > 0) onUse(rows);
+        const now = tableOf(text);
+        if (now.rows.length > 0) onUse(now);
         else setAsked(true);
       }}
     >

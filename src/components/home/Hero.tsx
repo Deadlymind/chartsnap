@@ -6,6 +6,7 @@ import { draw, readDoc, textScaleFor } from "@/lib/chart/draw";
 import { rankFits } from "@/lib/chart/fits";
 import { isBlank, parseNumber, tableOf } from "@/lib/chart/parse";
 import { handOver } from "@/lib/chart/storage";
+import { extent } from "@/lib/chart/stats";
 import { switchType } from "@/lib/chart/switch";
 import { thumbnail } from "@/lib/chart/thumb";
 import { CHART_TYPES, type Dataset } from "@/lib/chart/types";
@@ -18,11 +19,14 @@ import { Grips } from "./Grips";
 import { useCarry } from "./useCarry";
 import "./hero.css";
 
-/** The axis ends a little above the tallest bar, so that there is room to pull it higher. */
-function headroom(ds: Dataset): number {
-  const high = Math.max(10, ...ds.columns[1].num.map((v) => v ?? 0));
-  const step = 5 * 10 ** (Math.floor(Math.log10(high)) - 1);
-  return Math.ceil((high * 1.15) / step) * step;
+/** The axis ends a little beyond the longest bar, so that there is room to pull it further. */
+function headroom(ds: Dataset): [low: number, high: number] {
+  const beyond = (size: number) => {
+    const step = 5 * 10 ** (Math.floor(Math.log10(size)) - 1);
+    return Math.ceil((size * 1.15) / step) * step;
+  };
+  const [low, high] = extent([0, 10, ...ds.columns[1].num]);
+  return [low < 0 ? -beyond(-low) : 0, beyond(high)];
 }
 
 export function Hero() {
@@ -31,8 +35,8 @@ export function Hero() {
   const lang = useLocale();
   const measure = useMeasure();
   const [frame, size] = useSize<HTMLDivElement>({ width: 1036, height: 470 });
-  /** The end of the axis while a bar is pulled: the scale stands still under the pointer. */
-  const [held, setHeld] = useState<number | null>(null);
+  /** The ends of the axis while a bar is pulled: the scale stands still under the pointer. */
+  const [held, setHeld] = useState<[low: number, high: number] | null>(null);
   const [near, setNear] = useState<number | null>(null);
   const [said, setSaid] = useState("");
 
@@ -41,7 +45,7 @@ export function Hero() {
   const [months, sales] = ds.columns;
   const headline = spec.title || t("Umbrella sales, month by month");
   const type = spec.type;
-  const top = held ?? headroom(ds);
+  const [low, top] = held ?? headroom(ds);
   const scene = useMemo(
     () =>
       draw(reading, measure, {
@@ -57,9 +61,9 @@ export function Hero() {
         grid: type === "column" ? "horizontal" : type === "bar" ? "vertical" : "auto",
         labels: "on",
         labelAt: "foot",
-        ...(type === "donut" ? {} : { axisMin: 0, axisMax: top }),
+        ...(type === "donut" ? {} : { axisMin: low, axisMax: top }),
       }),
-    [reading, measure, size, top, type],
+    [reading, measure, size, low, top, type],
   );
   const fits = useMemo(() => rankFits(ds, doc.spec), [ds, doc.spec]);
   const thumbs = useMemo(() => KINDS.map((kind) => ({ __html: thumbnail(ds, { ...spec, ...switchType(spec, ds, kind) }, 76, 44) })), [ds, spec]);
@@ -75,7 +79,10 @@ export function Hero() {
     const step = event.key === "ArrowUp" ? 1 : event.key === "ArrowDown" ? -1 : 0;
     if (step === 0) return;
     event.preventDefault();
-    setValue(row, String(Math.max(0, (ds.columns[1].num[row] ?? 0) + step * (event.shiftKey ? 10 : 1))));
+    const now = ds.columns[1].num[row] ?? 0;
+    const next = Number((now + step * (event.shiftKey ? 10 : 1)).toPrecision(12));
+    // Nobody sells fewer than no umbrellas, unless somebody typed it.
+    setValue(row, String(now < 0 ? next : Math.max(0, next)));
   };
 
   /** Copied numbers run down the column. A table with more in it needs the editor. */
@@ -176,14 +183,14 @@ export function Hero() {
 
         <div className="column">
           <div className="picture" ref={frame}>
-            <ChartView scene={scene} font="franklin" motion={held === null ? 260 : 0} moves={[doc, top]}>
+            <ChartView scene={scene} font="franklin" motion={held === null ? 260 : 0} moves={[doc, low, top]}>
               {type === "donut" ? null : (
                 <Grips
                   scene={scene}
                   texts={texts}
                   near={near}
                   onStart={(row) => {
-                    setHeld(scene.axis?.max ?? top);
+                    setHeld(scene.axis ? [scene.axis.min, scene.axis.max] : [low, top]);
                     setNear(row);
                   }}
                   onPull={(row, value) => setValue(row, String(value))}

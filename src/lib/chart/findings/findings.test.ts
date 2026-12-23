@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { AUTO_STORY, blankDoc, datasetOf, replaceData } from "../document";
+import { AUTO_STORY, blankDoc, datasetOf, takeTable } from "../document";
 import { readDoc } from "../draw";
-import { parseDelimited } from "../parse";
+import { tableOf } from "../parse";
 import { SAMPLES, findSample, sampleDoc } from "../samples";
 import type { ChartDoc, ChartSpec } from "../types";
 import { findStories, notesOf, pickStory, tellStory } from "./index";
 
 /** A chart of somebody's own numbers. */
 function from(text: string, spec: Partial<ChartSpec> = {}): ChartDoc {
-  const doc = replaceData(blankDoc(), parseDelimited(text));
+  const { doc } = takeTable(blankDoc(), tableOf(text));
   return { ...doc, spec: { ...doc.spec, ...spec } };
 }
 const told = (doc: ChartDoc) => findStories(datasetOf(doc.data), doc.spec);

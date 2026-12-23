@@ -124,13 +124,36 @@ export function whenOf(raw: string[], times: number[]): When {
   return "on";
 }
 
-/** The usual distance between dates, for "3.2 more a month". */
-export function rhythm(times: number[]): { ms: number; per: (change: string) => string } {
+const monthOf = (time: number) => new Date(time).getUTCFullYear() * 12 + new Date(time).getUTCMonth();
+
+/** The months of dates that all lie on the same day of their month, or all at its end. They are one step apart, whether they have 28 days or 31. */
+export function monthsOf(times: number[]): { months: number[]; atEnd: boolean } | null {
+  const clock = ((times[0] % DAY) + DAY) % DAY;
+  if (times.some((time) => ((time % DAY) + DAY) % DAY !== clock)) return null;
+  const day = new Date(times[0]).getUTCDate();
+  const atEnd = times.every((time) => new Date(time + DAY).getUTCDate() === 1);
+  return atEnd || times.every((time) => new Date(time).getUTCDate() === day) ? { months: times.map(monthOf), atEnd } : null;
+}
+
+export interface Pace {
+  /** How many years, months, weeks, days or hours a date comes after the first one. */
+  since: (time: number) => number;
+  per: (change: string) => string;
+  /** What x stands for in an equation. */
+  counts: string;
+}
+
+/** The usual distance between dates, for "3.2 more a month". `times` run from the first to the last. */
+export function rhythm(times: number[]): Pace {
   const gaps = times.slice(1).map((time, i) => time - times[i]).filter((gap) => gap > 0).sort((a, b) => a - b);
   const gap = gaps[Math.floor(gaps.length / 2)] ?? DAY;
-  if (gap >= 300 * DAY) return { ms: 365.25 * DAY, per: (change) => t("{change} a year", { change }) };
-  if (gap >= 27 * DAY) return { ms: 30.4375 * DAY, per: (change) => t("{change} a month", { change }) };
-  if (gap >= 6.5 * DAY) return { ms: 7 * DAY, per: (change) => t("{change} a week", { change }) };
-  if (gap >= 0.9 * DAY) return { ms: DAY, per: (change) => t("{change} a day", { change }) };
-  return { ms: HOUR, per: (change) => t("{change} an hour", { change }) };
+  const every = (ms: number) => (time: number) => (time - times[0]) / ms;
+  // Real months and years where the dates keep to them, average ones where they don't.
+  const calendar = monthsOf(times) !== null;
+  const inMonths = (time: number) => monthOf(time) - monthOf(times[0]);
+  if (gap >= 300 * DAY) return { since: calendar ? (time) => inMonths(time) / 12 : every(365.25 * DAY), per: (change) => t("{change} a year", { change }), counts: t("x counts the years since the first date.") };
+  if (gap >= 27 * DAY) return { since: calendar ? inMonths : every(30.4375 * DAY), per: (change) => t("{change} a month", { change }), counts: t("x counts the months since the first date.") };
+  if (gap >= 6.5 * DAY) return { since: every(7 * DAY), per: (change) => t("{change} a week", { change }), counts: t("x counts the weeks since the first date.") };
+  if (gap >= 0.9 * DAY) return { since: every(DAY), per: (change) => t("{change} a day", { change }), counts: t("x counts the days since the first date.") };
+  return { since: every(HOUR), per: (change) => t("{change} an hour", { change }), counts: t("x counts the hours since the first date.") };
 }

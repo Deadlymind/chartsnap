@@ -1,7 +1,8 @@
 import { t } from "@/i18n";
 import { dateNames } from "../dates";
-import { formatValue, stepDecimals, type Scale } from "../format";
+import { formatValue, honestShare, stepDecimals, type Scale } from "../format";
 import { accentColor, quietColor, quietLine, seriesColors } from "../palettes";
+import { keyOf, namesOf, rowsOf, tailOf } from "../rows";
 import { el, textEl, type Measure, type SvgNode } from "../svg";
 import type { Trend } from "../trend";
 import { MAX_SIDE, MIN_HEIGHT, MIN_WIDTH, SINGLE_SERIES, type ChartSpec, type Column, type ColumnType, type Dataset, type FontId } from "../types";
@@ -36,6 +37,8 @@ export interface Scene {
   title: (Rect & { size: number; under: Rect }) | null;
   notes: ({ id: string } & Rect)[];
   plot: Rect | null;
+  /** Lines have an axis of their own at the right. */
+  dual: boolean;
   /** What the trend lines say, for the panel that sets them. */
   trends: (Pick<Trend, "text" | "equation" | "meaning"> & { name: string })[];
   /** The plotted columns with the colours they have outside of a story. */
@@ -97,7 +100,7 @@ export interface Ctx {
   quiet: string;
   /** The quiet colour of thin marks. */
   quietLine: string;
-  /** The focus with its names as a set, or null when every mark keeps its colour. */
+  /** The focus with the ids of its rows, or null when every mark keeps its colour. */
   spot: { series: number[]; keys: Set<string> | null } | null;
   measure: Measure;
   hits: Hit[];
@@ -106,6 +109,7 @@ export interface Ctx {
   title: Scene["title"];
   notes: Scene["notes"];
   plot: Rect | null;
+  dual: boolean;
   trends: Scene["trends"];
   /** Boxes of the words already on the chart, so that later ones keep clear of them. */
   taken: Rect[];
@@ -143,6 +147,7 @@ export function makeCtx(ds: Dataset, spec: ChartSpec, measure: Measure): Ctx {
     title: null,
     notes: [],
     plot: null,
+    dual: false,
     trends: [],
     taken: [],
     paths: [],
@@ -213,8 +218,11 @@ export interface PSeries {
 export interface Prepared {
   xCol: Column | null;
   xName: string;
+  /** The names as they stand in the table. */
   categories: string[];
-  /** The row of the data behind each category. */
+  /** What highlights and notes know each row by. No two are the same. */
+  ids: string[];
+  /** The row of the data behind each category, or -1 for a place that stays empty because its date is missing. */
   rows: number[];
   xNum: (number | null)[];
   xKind: ColumnType | "index";
@@ -237,10 +245,17 @@ export function prepare(c: Ctx, sortable: boolean): Prepared {
   // A series keeps its colour when others are switched off. One series alone takes the first colour.
   const slots = spec.steady && cols.length > 1 ? cols.map((col) => plottable.indexOf(col)) : cols.map((_, i) => i);
   const colors = seriesColors(spec, Math.max(0, ...slots) + 1);
+  if (c.spot?.keys) {
+    const names = namesOf(spec, ds);
+    const ids = rowsOf(names, ds.rowCount, [...c.spot.keys]).map((r) => keyOf(names, r));
+    // A row that was filtered out or deleted cannot be in focus. The others keep their colours then.
+    c.spot = ids.length > 0 ? { ...c.spot, keys: new Set(ids) } : c.spot.series.length > 0 ? { ...c.spot, keys: null } : null;
+  }
   return {
     xCol,
     xName: xCol ? xCol.name : t("Row"),
     categories: rows.map((r) => (xCol ? xCol.raw[r] || t("(blank)") : String(r + 1))),
+    ids: rows.map((r) => keyOf(xCol, r)),
     rows,
     xNum: rows.map((r) => (xCol ? (xCol.type === "date" ? xCol.time[r] : xCol.type === "number" ? xCol.num[r] : null) : r + 1)),
     xKind: xCol ? xCol.type : "index",
@@ -253,26 +268,36 @@ export function prepare(c: Ctx, sortable: boolean): Prepared {
   };
 }
 
-/** The names as they stand on the chart. `categories` keeps them as they stand in the table, because everything is found by those. */
-export const printed = (P: Pick<Prepared, "categories" | "xNum" | "xKind">): string[] => (P.xKind === "date" ? dateNames(P.categories, P.xNum) : P.categories);
+const apart = (P: Pick<Prepared, "xCol" | "rows">, i: number) => (P.rows[i] < 0 ? "" : tailOf(P.xCol, P.rows[i]));
+
+/** The names as they stand on the chart: dates as people say them, and the year with the first of its months. */
+export function printed(P: Pick<Prepared, "categories" | "xNum" | "xKind" | "xCol" | "rows">): string[] {
+  if (P.xKind === "date") return dateNames(P.categories, P.xNum);
+  let year = "";
+  return P.categories.map((name, i) => {
+    const tail = apart(P, i);
+    if (!/^ \d/.test(tail) || tail === year) return name;
+    year = tail;
+    return name + tail;
+  });
+}
 
 const fullNames = new WeakMap<Prepared, string[]>();
 
-/** One name in full, for a tooltip or a description: 7 Jan 2025 where the axis says 7 Jan. */
+/** One name in full, for a tooltip or a description: 7 Jan 2025 where the axis says 7 Jan, and nothing that could be another row. */
 export function inFull(P: Prepared, i: number): string {
-  if (P.xKind !== "date") return P.categories[i];
   let names = fullNames.get(P);
-  if (!names) fullNames.set(P, (names = dateNames(P.categories, P.xNum, "full")));
+  if (!names) fullNames.set(P, (names = (P.xKind === "date" ? dateNames(P.categories, P.xNum, "full") : P.categories).map((name, k) => name + apart(P, k))));
   return names[i];
 }
 
-/** The colour of one mark: its series colour, or the accent and the quiet tone when the chart has a focus. */
-export function toneOf(c: Ctx, P: Prepared, s: number, category: string | null, quiet = c.quiet): string {
+/** The colour of one mark: its series colour, or the accent and the quiet tone when the chart has a focus. `id` is its row. */
+export function toneOf(c: Ctx, P: Prepared, s: number, id: string | null, quiet = c.quiet): string {
   const series = P.series[s];
   const { spot } = c;
   if (!spot) return series.color;
   const place = spot.series.indexOf(series.col.index);
-  const meant = (spot.series.length === 0 || place >= 0) && (!spot.keys || category === null || spot.keys.has(category));
+  const meant = (spot.series.length === 0 || place >= 0) && (!spot.keys || id === null || spot.keys.has(id));
   if (!meant) return quiet;
   // The accent goes to the one series that matters. A second one keeps its own colour.
   const accent = place === 0 || (spot.series.length === 0 && P.series.length === 1);
@@ -280,9 +305,9 @@ export function toneOf(c: Ctx, P: Prepared, s: number, category: string | null, 
 }
 
 /** True when this mark belongs to what the headline is about. */
-export function inFocus(c: Ctx, col: number, category: string | null): boolean {
+export function inFocus(c: Ctx, col: number, id: string | null): boolean {
   const { spot } = c;
-  return !!spot && (spot.series.length === 0 || spot.series.includes(col)) && (!spot.keys || category === null || spot.keys.has(category));
+  return !!spot && (spot.series.length === 0 || spot.series.includes(col)) && (!spot.keys || id === null || spot.keys.has(id));
 }
 
 export function addMark(c: Ctx, P: Prepared, s: number, i: number, fill: string, shape: Mark["shape"], tip: Pt): void {
@@ -327,13 +352,19 @@ export function fmtTick(c: Ctx, v: number, scale: Scale, unit: Unit): string {
 /** Tick labels for a whole scale. */
 export const tickLabels = (c: Ctx, scale: Scale, unit: Unit) => scale.ticks.map((v) => fmtTick(c, v, scale, unit));
 
-/** Data label: at most two decimals, shortened only when the format asks for it. */
-export function fmtData(c: Ctx, v: number, col: Column | null, unit?: Unit): string {
+/** Data label: at most two decimals, more where everything is smaller than that. Shortened only when the format or the room asks for it. */
+export function fmtData(c: Ctx, v: number, col: Column | null, unit?: Unit, short = false): string {
   return formatValue(v, c.spec.number, {
-    decimals: Math.min(2, col?.decimals ?? 0),
-    compact: c.spec.number.compact === "on",
+    decimals: col?.shown ?? 0,
+    compact: short || c.spec.number.compact === "on",
     ...(unit ?? unitOf(c, col)),
   });
+}
+
+/** A share in percent. 99.7 is not all of it, and 0.3 is not nothing. */
+export function fmtShare(c: Ctx, share: number, usual = 0): string {
+  const { pct, decimals } = honestShare(share, usual);
+  return formatValue(pct, { ...c.spec.number, decimals: "auto" }, { decimals, compact: false, suffix: "%" });
 }
 
 /** A change with its sign: +36 or −12. */
@@ -341,7 +372,7 @@ export const fmtChange = (c: Ctx, v: number, col: Column | null) => (v > 0 ? "+"
 
 /** Label for a value the user typed (a reference line): keeps the decimals they typed, even on whole-number data. */
 export function fmtTyped(c: Ctx, v: number, decimals: number, col: Column | null, unit: Unit): string {
-  return formatValue(v, c.spec.number, { decimals: Math.max(Math.min(2, col?.decimals ?? 0), Math.min(4, decimals)), compact: c.spec.number.compact === "on", ...unit });
+  return formatValue(v, c.spec.number, { decimals: Math.max(col?.shown ?? 0, Math.min(4, decimals)), compact: c.spec.number.compact === "on", ...unit });
 }
 
 /** Tooltip and table value: full precision, never shortened. */

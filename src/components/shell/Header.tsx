@@ -34,10 +34,10 @@ export function Header() {
       <div className="tools">
         <LanguageMenu />
         <ThemeButton />
-        <LoadoutButton />
         <button type="button" className="icon menu-button" popoverTarget="pages" aria-label="Open menu">
           <Menu size={20} strokeWidth={2} aria-hidden="true" />
         </button>
+        <LoadoutButton />
       </div>
       <nav id="pages" popover="auto" className="menu" aria-label="Pages" onClick={(event) => event.currentTarget.hidePopover()}>
         {links}

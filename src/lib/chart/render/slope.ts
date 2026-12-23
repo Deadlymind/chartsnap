@@ -4,17 +4,22 @@ import { labelsInOrder } from "../calendar";
 import { extent } from "../stats";
 import { el, truncate, type SvgNode } from "../svg";
 import { annotate } from "./annotate";
-import { addHit, fmtChange, fmtData, fmtFull, label, layer, printed, toneOf, type Ctx, type Prepared } from "./context";
+import type { Column } from "../types";
+import { addHit, fmtChange, fmtData, fmtFull, inFull, label, layer, printed, toneOf, type Ctx, type Prepared } from "./context";
 import { emptyState, frame } from "./frame";
 import { clamp, spread, type Rect } from "./shapes";
+import { fewOf } from "./stack";
 
 interface Move {
   name: string;
-  /** Column and row of both ends, for the focus and the transitions. */
+  full: string;
+  /** Column and row of the later end, for the focus and the transitions. */
   col: number;
   row: number;
   from: number;
   to: number;
+  /** The columns that the two numbers stand in, for their decimals and units. */
+  source: [from: Column, to: Column];
   color: string;
   near: boolean;
 }
@@ -22,32 +27,40 @@ interface Move {
 /** Two points in time, one line for each thing measured twice. */
 export function drawSlope(c: Ctx, P: Prepared): void {
   const { spec, fs } = c;
-  const n = P.categories.length;
   // Dates or months down the side: each column is one line, from the first row to the last.
   const overTime = P.xKind !== "text" || labelsInOrder(P.xCol?.keys ?? P.categories) || P.series.length < 2;
   const first = P.series[0];
   const last = P.series[P.series.length - 1];
-  const order = P.categories.map((_, i) => i);
-  if (P.xKind === "date" || P.xKind === "number") order.sort((a, b) => (P.xNum[a] ?? 0) - (P.xNum[b] ?? 0) || a - b);
-  const start = order[0];
-  const end = order[n - 1];
+  const inTime = P.xKind === "date" || P.xKind === "number";
+  const order = P.categories.map((_, i) => i).filter((i) => !inTime || P.xNum[i] !== null);
+  if (inTime) order.sort((a, b) => (P.xNum[a] as number) - (P.xNum[b] as number) || a - b);
+  const start = order[0] ?? 0;
+  const end = order[order.length - 1] ?? 0;
   const [up, down] = seriesColors(spec, 2);
   const keys = c.spot?.keys ?? null;
 
   const moves: Move[] = [];
+  /** Things that have only one of their two numbers. */
+  const lost: string[] = [];
   if (overTime) {
     P.series.forEach((s, i) => {
       const [from, to] = [s.values[start], s.values[end]];
-      if (from === null || to === null || n < 2) return;
+      if (from === null || to === null || start === end) {
+        if (start !== end) lost.push(s.name);
+        return;
+      }
       const near = !c.spot || c.spot.series.length === 0 || c.spot.series.includes(s.col.index);
-      moves.push({ name: s.name, col: s.col.index, row: P.rows[end], from, to, color: toneOf(c, P, i, null, c.quietLine), near });
+      moves.push({ name: s.name, full: s.name, col: s.col.index, row: P.rows[end], from, to, source: [s.col, s.col], color: toneOf(c, P, i, null, c.quietLine), near });
     });
   } else {
     P.categories.forEach((name, i) => {
       const [from, to] = [first.values[i], last.values[i]];
-      if (from === null || to === null) return;
-      const near = !keys || keys.has(name);
-      moves.push({ name, col: last.col.index, row: P.rows[i], from, to, color: keys ? (near ? c.accent : c.quietLine) : to >= from ? up : down, near });
+      if (from === null || to === null) {
+        if (from !== to) lost.push(inFull(P, i));
+        return;
+      }
+      const near = !keys || keys.has(P.ids[i]);
+      moves.push({ name, full: inFull(P, i), col: last.col.index, row: P.rows[i], from, to, source: [first.col, last.col], color: keys ? (near ? c.accent : c.quietLine) : to >= from ? up : down, near });
     });
   }
   if (moves.length === 0) {
@@ -57,15 +70,14 @@ export function drawSlope(c: Ctx, P: Prepared): void {
   const when = overTime ? printed(P) : [];
   const heads = overTime ? [when[start], when[end]] : [first.name, last.name];
   if (!overTime && P.series.length > 2) c.warnings.push(t('A slope chart shows two columns: "{first}" and "{last}".', { first: first.name, last: last.name }));
+  if (lost.length > 0) c.warnings.push(t("Left out, because one of two numbers is missing: {names}.", { names: fewOf(lost) }));
 
   const fr = frame(c, { items: [], pos: "none" });
   const plot: Rect = { ...fr.plot };
-  const col = overTime ? null : last.col;
-  const textOf = (m: Move, v: number) => fmtData(c, v, col ?? P.series.find((s) => s.col.index === m.col)?.col ?? null);
+  const texts = moves.map((m) => [fmtData(c, m.from, m.source[0]), fmtData(c, m.to, m.source[1])]);
   const weightOf = (m: Move) => (m.near ? 600 : 400);
   const space = fs * 0.55;
-  const valueW = (value: (m: Move) => number) => Math.max(...moves.map((m) => c.measure(textOf(m, value(m)), fs, weightOf(m))));
-  const [fromW, toW] = [valueW((m) => m.from), valueW((m) => m.to)];
+  const [fromW, toW] = [0, 1].map((side) => moves.reduce((most, m, i) => Math.max(most, c.measure(texts[i][side], fs, weightOf(m))), 0));
   const namesFor = (share: number) => moves.map((m) => truncate(m.name, plot.w * share, fs, weightOf(m), c.measure));
   const widest = (names: string[]) => Math.max(...moves.map((m, i) => c.measure(names[i], fs, weightOf(m)))) + space;
   let names = namesFor(0.24);
@@ -116,19 +128,19 @@ export function drawSlope(c: Ctx, P: Prepared): void {
     marks.push(el("line", { x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: m.color, "stroke-width": width }));
     for (const p of [a, b]) marks.push(el("circle", { cx: p.x, cy: p.y, r: dot, fill: m.color, stroke: spec.transparent ? undefined : c.ink.surface, "stroke-width": spec.transparent ? undefined : c.hair }));
     c.marks.push({ key: `${m.col}:${m.row}`, col: m.col, row: m.row, fill: m.color, shape: { kind: "strip", pts: [a, b], width }, tip: b });
-    const source = col ?? P.series.find((s) => s.col.index === m.col)?.col ?? null;
+    const [before, after] = m.source;
     const hit = addHit(c, {
-      title: m.name,
+      title: m.full,
       rows: [
-        { label: heads[0], value: fmtFull(c, m.from, source), color: m.color },
-        { label: heads[1], value: fmtFull(c, m.to, source), color: m.color },
-        { label: t("Change"), value: fmtChange(c, m.to - m.from, source) },
+        { label: heads[0], value: fmtFull(c, m.from, before), color: m.color },
+        { label: heads[1], value: fmtFull(c, m.to, after), color: m.color },
+        { label: t("Change"), value: fmtChange(c, m.to - m.from, { ...after, shown: Math.max(before.shown, after.shown) }) },
       ],
     });
     targets.push(el("line", { x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: "#000000", "stroke-opacity": 0, "stroke-width": Math.max(c.base * 1.4, width), "data-h": hit, "data-hit": 1, "pointer-events": "stroke" }));
     if (!labelled.has(i)) return;
     const ink = { weight: weightOf(m), fill: m.near ? c.ink.ink : c.ink.ink2 };
-    const values = [textOf(m, m.from), textOf(m, m.to)];
+    const values = texts[i];
     // The number stands next to the line, the name outside of it.
     words.push(label(c, values[0], x0 - fs * 0.7, leftY[i] + fs * 0.35, { anchor: "end", ...ink }));
     if (both) words.push(label(c, names[i], x0 - fs * 0.7 - c.measure(values[0], fs, ink.weight) - space, leftY[i] + fs * 0.35, { anchor: "end", weight: ink.weight, fill: c.ink.ink2 }));

@@ -1,20 +1,22 @@
 "use client";
 import { ChartNoAxesColumn, Heading, Palette, SlidersHorizontal, StickyNote, Table2, type LucideIcon } from "lucide-react";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
-import { t } from "@/i18n";
+import { plural, t } from "@/i18n";
 import { toast, useCommands, useDraft, useHistory, useIntake } from "@/kit";
-import { AUTO_STORY, blankDoc, datasetOf, healSpec, replaceData } from "@/lib/chart/document";
+import { AUTO_STORY, blankDoc, datasetOf, healSpec, takeTable } from "@/lib/chart/document";
 import { draw, readSpec } from "@/lib/chart/draw";
 import { asKind, isKind } from "@/lib/chart/examples";
 import { ACCEPT, type LoadedSheet } from "@/lib/chart/files";
 import { doubtOf, factsOf, pickStory, storyOf } from "@/lib/chart/findings";
-import { chartName, dataRows, duplicateDoc, editSpec, leftOut, namedDoc, presentData } from "@/lib/chart/presentation";
+import type { Trimmed } from "@/lib/chart/parse";
+import { chartName, dataRows, duplicateDoc, editSpec, namedDoc, presentData } from "@/lib/chart/presentation";
 import { readInBackground } from "@/lib/chart/reader";
 import { SAMPLES, findSample, sampleDoc } from "@/lib/chart/samples";
-import { loadSaved, normalizeDoc, savedCharts, storeSaved, takeHandover, takeOldDraft } from "@/lib/chart/storage";
+import { loadSaved, normalizeDoc, putBack, savedCharts, shelve, storeSaved, takeHandover, takeOldDraft } from "@/lib/chart/storage";
 import { uid, type ChartDoc, type ChartSpec } from "@/lib/chart/types";
 import { DRAFT } from "@/lib/site";
 import { useLocale } from "@/use-locale";
+import { arrived } from "../arrived";
 import { useMeasure } from "../chart/measure";
 import { usePastedTable } from "../usePastedTable";
 import { DataSheet } from "./DataSheet";
@@ -36,7 +38,11 @@ const START = sampleDoc(SAMPLES[0]);
 const untouched = new WeakSet<ChartDoc>([START]);
 /** Charts that lie among the saved ones exactly as they are. */
 const stored = new WeakSet<ChartDoc>();
+/** When this page itself has saved something. Whatever else lies among the saved charts comes from another tab. */
+const own = new Set<number>();
 const NOTHING: ChartDoc[] = [];
+/** Workbooks whose other sheets can still be chosen. */
+const BOOKS = 3;
 
 /** On a phone one part of the desk is open at a time. */
 type Part = Panel | "kind" | "data";
@@ -53,7 +59,7 @@ type Sheet = "samples" | "saved" | "paste" | "embed" | null;
 
 export function Editor() {
   const lang = useLocale();
-  const { value: doc, set: commit, undo, redo, canUndo, canRedo, reset } = useHistory<ChartDoc>(START);
+  const { value: doc, set: commit, amend, undo, redo, canUndo, canRedo, reset } = useHistory<ChartDoc>(START);
   const [sheet, setSheet] = useState<Sheet>(null);
   const [panel, setPanel] = useState<Panel>("headline");
   const [part, setPart] = useState<Part>("headline");
@@ -62,7 +68,8 @@ export function Editor() {
   const [writing, setWriting] = useState(false);
   const [lit, setLit] = useState<{ row: number } | null>(null);
   const [note, setNote] = useState<{ id: string } | null>(null);
-  const [book, setBook] = useState<{ doc: string; name: string; sheets: LoadedSheet[]; at: number } | null>(null);
+  const [books, setBooks] = useState<{ id: string; name: string; sheets: LoadedSheet[] }[]>([]);
+  const book = books.find((one) => one.id === doc.sheet?.book);
   const saved = useSyncExternalStore(savedCharts.watch, savedCharts.get, () => NOTHING);
 
   /* From the table to the picture. The picture may lag behind fast typing; the table never does. */
@@ -114,20 +121,28 @@ export function Editor() {
     fresh(blankDoc());
     setTable((now) => ({ ...now, open: true }));
   };
-  /** Starts a chart from rows and says how many of them hold data. */
-  const takeRows = (rows: string[][], name?: string): ChartDoc => {
-    const next = { ...replaceData(doc, rows, name), id: uid() };
-    open(next);
-    return next;
+  /** Starts a chart from a table. It is a new one, so it does not take over the name of the last. */
+  const take = (table: Trimmed, name?: string, from?: ChartDoc["sheet"]) => {
+    const { doc: next, said } = takeTable({ ...doc, name: "Untitled chart", seededName: true, copies: undefined }, table, name);
+    open({ ...next, id: uid(), sheet: from });
+    return { rows: dataRows(next.data), said };
+  };
+  const paste = (table: Trimmed) => {
+    const { rows, said } = take(table);
+    arrived(t("Pasted {rows}", { rows }), table, said);
   };
 
   const openFile = async (file: File) => {
     try {
       const sheets = await readInBackground(file);
       const name = file.name.replace(/\.[^.]+$/, "");
-      const next = takeRows(sheets[0].rows, name);
-      setBook(sheets.length > 1 ? { doc: next.id, name, sheets, at: 0 } : null);
-      toast.success(t("Opened {file}", { file: file.name }), { description: [dataRows(next.data), sheets.length > 1 ? t("{count} worksheets", { count: sheets.length }) : "", leftOut(sheets[0]) ?? ""].filter(Boolean).join(". ") });
+      const id = uid();
+      const { rows, said } = take(sheets[0], name, sheets.length > 1 ? { book: id, at: 0 } : undefined);
+      if (sheets.length > 1) {
+        setBooks((now) => [{ id, name, sheets }, ...now].slice(0, BOOKS));
+        said.unshift(plural(sheets.length - 1, "The file has {count} more worksheet. Choose it above the table.", "The file has {count} more worksheets. Choose one above the table."));
+      }
+      arrived(t("Opened {file} with {rows}", { file: file.name, rows }), sheets[0], said);
     } catch (error) {
       toast.error(t("{file} could not be opened", { file: file.name }), { description: t(error instanceof Error ? error.message : "That file could not be read.") });
     }
@@ -139,8 +154,9 @@ export function Editor() {
   });
   const turnTo = (at: number) => {
     if (!book) return;
-    setBook({ ...book, at });
-    commit((now) => replaceData(now, book.sheets[at].rows, book.name));
+    const { doc: next, said } = takeTable(doc, book.sheets[at], book.name);
+    commit({ ...next, sheet: { book: book.id, at } });
+    arrived(t("Opened {file} with {rows}", { file: book.sheets[at].name, rows: dataRows(next.data) }), book.sheets[at], said);
   };
 
   const store = (list: ChartDoc[]) => {
@@ -150,22 +166,28 @@ export function Editor() {
   };
   const keep = () => {
     const kept: ChartDoc = { ...namedDoc(doc), updatedAt: Date.now() };
-    if (!store([kept, ...loadSaved().filter((one) => one.id !== kept.id)])) return;
-    stored.add(doc);
-    toast.success("Chart saved in this browser", { id: "kept", description: t("Open it again from Saved charts.") });
+    const { list, other } = shelve(loadSaved(), kept, doc.updatedAt, own);
+    if (!store(list)) return;
+    own.add(kept.updatedAt);
+    const now = { ...doc, updatedAt: kept.updatedAt };
+    stored.add(now);
+    amend(now);
+    toast.success("Chart saved in this browser", { id: "kept", description: other ? t("Another tab had saved a different version. It is kept as “{name}”.", { name: chartName(other) }) : t("Open it again from Saved charts.") });
   };
   const duplicate = (from: ChartDoc) => {
     const copy = duplicateDoc(from);
     if (!store([copy, ...loadSaved()])) return;
     stored.add(copy);
+    own.add(copy.updatedAt);
     open(copy);
     toast.success("Duplicate created", { description: t('You are now editing "{name}".', { name: chartName(copy) }) });
   };
   const remove = (gone: ChartDoc) => {
     const before = loadSaved();
-    return store(before.filter((one) => one.id !== gone.id)) ? () => void store(before) : undefined;
+    const at = before.findIndex((one) => one.id === gone.id);
+    return store(before.filter((one) => one.id !== gone.id)) ? () => void store(putBack(loadSaved(), gone, at)) : undefined;
   };
-  const safe = stored.has(doc) && saved.some((one) => one.id === doc.id);
+  const safe = stored.has(doc) && saved.some((one) => one.id === doc.id && one.updatedAt === doc.updatedAt);
 
   /* ---------------------------------------------------------------- the first moment */
 
@@ -220,7 +242,7 @@ export function Editor() {
           ? "Draft kept in this browser"
           : "Not saved yet";
 
-  usePastedTable((table) => void toast.success(t("Pasted {rows}", { rows: dataRows(takeRows(table.rows).data) }), { description: leftOut(table) }), sheet === null);
+  usePastedTable(paste, sheet === null);
 
   /* ---------------------------------------------------------------- what can be done from anywhere */
 
@@ -289,7 +311,7 @@ export function Editor() {
           onHeight={(height) => setTable((now) => ({ ...now, height }))}
           onFile={pick}
           onPaste={actions.paste}
-          book={book?.doc === doc.id ? { names: book.sheets.map((one) => one.name), at: book.at } : null}
+          book={book && doc.sheet ? { names: book.sheets.map((one) => one.name), at: doc.sheet.at } : null}
           onWorksheet={turnTo}
           lit={lit}
         />
@@ -319,7 +341,7 @@ export function Editor() {
       <PasteDialog
         open={sheet === "paste"}
         onClose={() => setSheet(null)}
-        onUse={(rows) => void toast.success(t("Loaded {rows}", { rows: dataRows(takeRows(rows).data) }))}
+        onUse={paste}
       />
       <EmbedDialog open={sheet === "embed"} onClose={() => setSheet(null)} out={out} />
       {field}

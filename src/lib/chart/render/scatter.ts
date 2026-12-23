@@ -1,17 +1,19 @@
-import { t } from "@/i18n";
+import { plural, t } from "@/i18n";
 import { dateText, dateTicks } from "../dates";
 import { snugScale, type Scale } from "../format";
-import { parseDate, parseNumber } from "../parse";
+import { parseNumber } from "../numbers";
+import { tailOf } from "../rows";
 import { extent } from "../stats";
 import { el, truncate, type SvgNode } from "../svg";
 import { trendOf } from "../trend";
 import type { Column } from "../types";
+import { parseDate } from "../when";
 import { annotate } from "./annotate";
 import { countsWhole, drawNames, gutter, onLines, planNames, scaleFor, valueAxis, valueScale } from "./axis";
 import { addHit, fmtFull, fmtTick, fmtTyped, inFocus, label, layer, sharedUnit, tickLabels, toneOf, NO_UNIT, type Ctx, type Prepared } from "./context";
 import { emptyState, frame, legendAt } from "./frame";
 import { clearest, covers, crowding, flag, meets, take } from "./placing";
-import { clamp, r2, type Pt, type Rect } from "./shapes";
+import { clamp, r2, straightened, within, type Rect } from "./shapes";
 import { findCategory, stretchMean } from "./stack";
 
 interface Dot {
@@ -36,6 +38,7 @@ export function drawScatter(c: Ctx, P: Prepared): void {
   const labelCol: Column | null = spec.label !== null ? (ds.columns[spec.label] ?? null) : null;
   if (bubble && !sizeCol) c.warnings.push(t("Choose a size column to scale the bubbles."));
   const nameOf = (i: number) => labelCol?.raw[P.rows[i]] ?? (named ? P.categories[i] : "");
+  const idOf = (i: number) => (named ? P.ids[i] : (labelCol?.ids[P.rows[i]] ?? ""));
 
   const dots: Dot[] = [];
   P.series.forEach((series, s) => {
@@ -48,6 +51,17 @@ export function drawScatter(c: Ctx, P: Prepared): void {
   if (dots.length === 0) {
     emptyState(c, t("No rows have both an X and a Y number."));
     return;
+  }
+
+  // A point needs both of its numbers. Rows that are blank altogether are missed by nobody.
+  const lost = xs.filter((x, i) => {
+    const some = P.series.some((series) => series.values[i] !== null);
+    return named ? false : (x === null) === some;
+  }).length;
+  if (lost > 0) c.warnings.push(plural(lost, "{count} row is left out, because one of its numbers is missing.", "{count} rows are left out, because one of their numbers is missing."));
+  if (sizeCol) {
+    const odd = new Set(dots.filter((d) => d.size === null || d.size <= 0).map((d) => d.i)).size;
+    if (odd > 0) c.warnings.push(plural(odd, "{count} point has no size above zero in “{name}” and is drawn as the smallest dot.", "{count} points have no size above zero in “{name}” and are drawn as the smallest dots.", { name: sizeCol.name }));
   }
 
   const strong = (s: number) => !!c.spot && c.spot.series.length > 0 && c.spot.series.includes(P.series[s].col.index);
@@ -96,7 +110,8 @@ export function drawScatter(c: Ctx, P: Prepared): void {
   const radius = (d: Dot) => (!sizeCol ? rDot : d.size !== null && d.size > 0 && maxSize > 0 ? Math.max(rMin, Math.sqrt(d.size / maxSize) * rMax) : rMin);
   const inset = sizeCol ? rMax : rDot + c.hair;
   const px = (v: number) => plot.x + inset + ((v - xScale.min) / (xScale.max - xScale.min)) * (plot.w - inset * 2);
-  const py = (v: number) => plot.y + plot.h - inset - ((clamp(v, yScale.min, yScale.max) - yScale.min) / (yScale.max - yScale.min)) * (plot.h - inset * 2);
+  const height = (v: number) => plot.y + plot.h - inset - ((v - yScale.min) / (yScale.max - yScale.min)) * (plot.h - inset * 2);
+  const py = (v: number) => height(clamp(v, yScale.min, yScale.max));
   const keys = c.spot?.keys ?? null;
   c.plot = plot;
   c.axis = { dir: "y", min: yScale.min, max: yScale.max, from: py(yScale.min), to: py(yScale.max) };
@@ -123,7 +138,7 @@ export function drawScatter(c: Ctx, P: Prepared): void {
       lastRight = at + w / 2;
     }
   });
-  if (names) axes.push(...drawNames(c, names, names.labels((i) => px(i + 1)), plot.y + plot.h, (i) => i >= 0 && !!keys?.has(P.categories[i])));
+  if (names) axes.push(...drawNames(c, names, names.labels((i) => px(i + 1)), plot.y + plot.h, (i) => i >= 0 && !!keys?.has(P.ids[i])));
   if (!names || spec.xTitle.trim()) axes.push(label(c, truncate(xTitle, plot.w, fs, 400, c.measure), on ? plot.x + plot.w : plot.x + plot.w / 2, plot.y + plot.h + (names ? names.height : fs * 2) + fs * 1.1, { anchor: on ? "end" : "middle" }));
 
   const xText = (v: number) => (isDate ? dateText(v) : P.xCol ? fmtFull(c, v, P.xCol, xUnit) : String(v));
@@ -132,7 +147,7 @@ export function drawScatter(c: Ctx, P: Prepared): void {
     const series = P.series[d.s];
     const [x, y, r] = [px(d.x), py(d.y), radius(d)];
     const name = nameOf(d.i);
-    const fill = toneOf(c, P, d.s, keys ? name : null, c.quietLine);
+    const fill = toneOf(c, P, d.s, keys ? idOf(d.i) : null, c.quietLine);
     marks.push(el("circle", { cx: x, cy: y, r, fill, "fill-opacity": sizeCol ? 0.66 : 0.85, stroke: spec.transparent ? fill : c.ink.surface, "stroke-width": c.hair }));
     c.marks.push({ key: `${series.col.index}:${P.rows[d.i]}`, col: series.col.index, row: P.rows[d.i], fill, shape: { kind: "disc", x, y, r }, tip: { x, y } });
     const rows = [
@@ -140,7 +155,8 @@ export function drawScatter(c: Ctx, P: Prepared): void {
       { label: series.name, value: fmtFull(c, d.y, series.col), color: fill },
     ];
     if (sizeCol) rows.push({ label: sizeCol.name, value: fmtFull(c, d.size, sizeCol), color: "" });
-    const hit = addHit(c, { title: name || series.name, rows: rows.map((row) => ("color" in row && !row.color ? { label: row.label, value: row.value } : row)) });
+    const full = name && labelCol ? name + tailOf(labelCol, P.rows[d.i]) : name;
+    const hit = addHit(c, { title: full || series.name, rows: rows.map((row) => ("color" in row && !row.color ? { label: row.label, value: row.value } : row)) });
     targets.push(el("circle", { cx: x, cy: y, r: Math.max(r + c.base * 0.35, c.base * 0.7), fill: "#000000", "fill-opacity": 0, "data-h": hit, "data-hit": 1 }));
   }
 
@@ -157,12 +173,14 @@ export function drawScatter(c: Ctx, P: Prepared): void {
       const own = dots.filter((d) => d.s === s).sort((a, b) => a.x - b.x);
       const trend = trendOf(spec, isDate ? "date" : named ? "step" : "number", own.map((d) => d.x), own.map((d) => d.y));
       if (!trend) return;
-      const pts: Pt[] = own.map((d, i) => ({ d, v: trend.values[i] })).filter((p): p is { d: Dot; v: number } => p.v !== null && (trend.line === null || (p.v >= yScale.min && p.v <= yScale.max))).map(({ d, v }) => ({ x: px(d.x), y: py(v) }));
-      if (pts.length < 2) return;
-      const path = trend.line ? [pts[0], pts[pts.length - 1]] : pts;
+      const all = own.flatMap((d, i) => (trend.values[i] === null ? [] : [{ x: px(d.x), y: height(trend.values[i] as number) }]));
+      // The line goes through its own value at every point, and ends where the chart does.
+      const parts = within(all, py(yScale.max), py(yScale.min)).map(straightened);
+      if (parts.length === 0) return;
       const tone = P.series.length === 1 ? c.ink.ink : toneOf(c, P, s, null);
-      overlay.push(el("path", { d: `M${path.map((p) => `${r2(p.x)} ${r2(p.y)}`).join("L")}`, fill: "none", stroke: tone, "stroke-width": c.hair * 2, "stroke-dasharray": trend.line ? `${r2(c.base * 0.5)} ${r2(c.base * 0.33)}` : undefined, "stroke-linejoin": "round" }));
-      c.paths.push(path);
+      for (const part of parts) overlay.push(el("path", { d: `M${part.map((p) => `${r2(p.x)} ${r2(p.y)}`).join("L")}`, fill: "none", stroke: tone, "stroke-width": c.hair * 2, "stroke-dasharray": trend.line ? `${r2(c.base * 0.5)} ${r2(c.base * 0.33)}` : undefined, "stroke-linejoin": "round" }));
+      c.paths.push(...parts);
+      const path = parts[parts.length - 1];
       c.trends.push({ name: series.name, text: trend.text, equation: trend.equation, meaning: trend.meaning });
       if (!spec.equation) return;
       const w = c.measure(trend.text, fs, 600);
@@ -182,11 +200,11 @@ export function drawScatter(c: Ctx, P: Prepared): void {
 
   if (labelCol && (spec.labels === "on" || (spec.labels === "auto" && dots.length <= 30))) {
     // The points in focus are named first, then the rest wherever there is room.
-    const queue = [...dots].sort((a, b) => Number(keys?.has(nameOf(b.i)) ?? false) - Number(keys?.has(nameOf(a.i)) ?? false) || b.y - a.y);
+    const queue = [...dots].sort((a, b) => Number(keys?.has(idOf(b.i)) ?? false) - Number(keys?.has(idOf(a.i)) ?? false) || b.y - a.y);
     for (const d of queue) {
       const name = nameOf(d.i);
       if (!name) continue;
-      const near = !c.spot || inFocus(c, P.series[d.s].col.index, name);
+      const near = !c.spot || inFocus(c, P.series[d.s].col.index, idOf(d.i));
       const weight = near && keys ? 700 : 400;
       const [x, y, r] = [px(d.x), py(d.y), radius(d)];
       const w = c.measure(name, fs, weight);
@@ -234,7 +252,8 @@ export function drawScatter(c: Ctx, P: Prepared): void {
     },
     point: (category, col) => {
       const key = category.trim().toLowerCase();
-      const d = dots.find((dot) => P.series[dot.s].col.index === col && nameOf(dot.i).trim().toLowerCase() === key);
+      const own = dots.filter((dot) => P.series[dot.s].col.index === col);
+      const d = own.find((dot) => idOf(dot.i) === category) ?? own.find((dot) => nameOf(dot.i).trim().toLowerCase() === key);
       return d ? { x: px(d.x), y: py(d.y) } : null;
     },
     mean: (from, to, col) => {

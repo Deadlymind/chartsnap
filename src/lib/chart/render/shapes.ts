@@ -95,6 +95,51 @@ export function curve(pts: Pt[], smooth: boolean, start: "M" | "L" = "M"): strin
   return path;
 }
 
+/** Which of many rows have their name printed: every so many of them, and always the ones that matter. */
+export function namedRows(n: number, every: number, matters: (i: number) => boolean): number[] {
+  const out: number[] = [];
+  const free = (i: number) => out.every((other) => Math.abs(other - i) >= every);
+  if (every > 1) for (let i = 0; i < n; i++) if (matters(i) && free(i)) out.push(i);
+  for (let i = 0; i < n; i += every) if (every === 1 || free(i)) out.push(i);
+  return out;
+}
+
+/** The parts of a path that lie between two heights. */
+export function within(pts: Pt[], top: number, bottom: number): Pt[][] {
+  const out: Pt[][] = [];
+  let part: Pt[] = [];
+  const inside = (p: Pt) => p.y >= top - 1e-6 && p.y <= bottom + 1e-6;
+  const at = (p: Pt, q: Pt, y: number): Pt => ({ x: p.x + ((q.x - p.x) * (y - p.y)) / (q.y - p.y), y });
+  const close = () => {
+    if (part.length > 1) out.push(part);
+    part = [];
+  };
+  pts.forEach((q, i) => {
+    const p = pts[i - 1];
+    if (p && p.y !== q.y) {
+      // Where the way from p to q comes in, and where it leaves again.
+      const cuts = [top, bottom].filter((y) => (p.y < y && q.y > y) || (p.y > y && q.y < y)).map((y) => at(p, q, y));
+      if (cuts.length === 2 && p.y > q.y) cuts.reverse();
+      for (const cut of cuts) {
+        part.push(cut);
+        if (part.length > 1 && !(cuts.length === 2 && cut === cuts[0])) close();
+      }
+    }
+    if (inside(q)) part.push(q);
+    else close();
+  });
+  close();
+  return out;
+}
+
+/** The same path with only its two ends, when everything between lies on the straight line. */
+export function straightened(pts: Pt[]): Pt[] {
+  if (pts.length < 3) return pts;
+  const [a, b] = [pts[0], pts[pts.length - 1]];
+  const length = Math.hypot(b.x - a.x, b.y - a.y);
+  return length > 0 && pts.every((p) => Math.abs((b.x - a.x) * (a.y - p.y) - (a.x - p.x) * (b.y - a.y)) / length < 0.3) ? [a, b] : pts;
+}
+
 /** Moves labels apart along one axis: each stays as close to its place as the gap allows. */
 export function spread(places: number[], gap: number, low: number, high: number): number[] {
   const order = places.map((_, i) => i).sort((a, b) => places[a] - places[b] || a - b);

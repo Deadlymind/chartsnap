@@ -2,9 +2,9 @@
 import { ChartNoAxesCombined, Minus, RectangleHorizontal, StickyNote, Target, Trash2, type LucideIcon } from "lucide-react";
 import { useEffect, useMemo, useRef } from "react";
 import { t } from "@/i18n";
-import { keyOf } from "@/lib/chart/findings/speak";
 import { freeSpot } from "@/lib/chart/pick";
 import { annotationLabel } from "@/lib/chart/presentation";
+import { choicesOf, keyOf, namesOf, rowsOf } from "@/lib/chart/rows";
 import { NUMERIC_X, uid, type Annotation, type ChartType } from "@/lib/chart/types";
 import { Choice, Select, Text, type Option } from "../../ui/fields";
 import { Slider } from "../../ui/Slider";
@@ -36,8 +36,6 @@ const TAKES: Record<ChartType, Kind[]> = {
   heatmap: ["note"],
   multiples: ["note"],
 };
-/** Categories offered in a list. More than this and nobody finds theirs. */
-const MOST = 400;
 
 /** Lines, ranges, points and words on the chart. */
 export function NotesPanel({ open }: { open: { id: string } | null }) {
@@ -46,16 +44,16 @@ export function NotesPanel({ open }: { open: { id: string } | null }) {
   const list = useRef<HTMLUListElement>(null);
   const takes = TAKES[type];
   const numericX = NUMERIC_X.includes(type) && (spec.x === null || ds.columns[spec.x]?.type !== "text");
-  const column = numericX ? spec.label : spec.x;
-  const names = column === null ? null : (ds.columns[column] ?? null);
+  const names = namesOf(spec, ds);
   const choices = useMemo(() => {
-    const seen = new Map<string, string>();
-    for (let row = 0; row < ds.rowCount && seen.size < MOST; row++) {
-      const key = keyOf(names, row);
-      if (key.trim() && !seen.has(key)) seen.set(key, names?.raw[row] ?? key);
-    }
-    return [...seen].map(([value, label]): Option<string> => ({ value, label, own: true }));
-  }, [ds, names]);
+    const used = annotations.flatMap((a) => (a.kind === "point" ? [a.category] : a.kind === "mean" ? [a.from, a.to] : []));
+    return choicesOf(names, ds.rowCount, used).map(({ key, label }): Option<string> => ({ value: key, label, own: true }));
+  }, [ds, names, annotations]);
+  /** The row that a note stands on. Notes on older charts know it by its name only. */
+  const rowOf = (key: string) => {
+    const [row] = rowsOf(names, ds.rowCount, [key]);
+    return row === undefined ? "" : keyOf(names, row);
+  };
   const series = spec.series.flatMap((i) => (ds.columns[i] ? [{ value: String(i), label: ds.columns[i].name, own: true }] : []));
   const first = spec.series[0] ?? 0;
 
@@ -86,7 +84,7 @@ export function NotesPanel({ open }: { open: { id: string } | null }) {
     numericX ? (
       <Text label={label} numeric placeholder="Number" value={value} onChange={(text) => change(a, { [field]: text }, `${field}-${a.id}`)} />
     ) : (
-      <Select label={label} value={choices.some((one) => one.value === value) ? value : ""} options={[{ value: "", label: "Choose…" }, ...choices]} onChange={(next) => change(a, { [field]: next })} />
+      <Select label={label} value={rowOf(value)} options={[{ value: "", label: "Choose…" }, ...choices]} onChange={(next) => change(a, { [field]: next })} />
     );
 
   const fields = (a: Annotation) => {
@@ -130,7 +128,7 @@ export function NotesPanel({ open }: { open: { id: string } | null }) {
         return (
           <Select
             label={numericX ? "Point" : "Category"}
-            value={choices.some((one) => one.value === a.category) ? a.category : ""}
+            value={rowOf(a.category)}
             options={[{ value: "", label: choices.length > 0 ? "Choose…" : "Set point names first" }, ...choices]}
             onChange={(category) => change(a, { category })}
           />

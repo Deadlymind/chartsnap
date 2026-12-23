@@ -1,6 +1,14 @@
 import { t } from "@/i18n";
-import { isScale } from "./stats";
-import type { ChartSpec, ChartType, Column, ColumnType, DataState, Dataset, RowFilter } from "./types";
+import { labelsInOrder } from "./calendar";
+import { isBlank, parseNumber, readNotation, type ParsedNumber } from "./numbers";
+import { isYear, tellApart } from "./rows";
+import { isScale, sum } from "./stats";
+import { addsUp, isTotal } from "./totals";
+import type { ChartSpec, ChartType, Column, ColumnType, DataState, Dataset, DateOrder, Home, NumberStyle, RowFilter, Unread } from "./types";
+import { areDatesInFigures, areNoDates, parseDate, readDateOrder } from "./when";
+
+export { isBlank, parseNumber } from "./numbers";
+export { parseDate } from "./when";
 
 export const MAX_ROWS = 5000;
 export const MAX_COLS = 60;
@@ -26,9 +34,15 @@ export function detectDelimiter(text: string): string {
     .filter((l) => l.trim() !== "")
     .slice(0, 40);
   if (lines.length === 0) return ",";
+  if (lines.length > 1 && lines.every((l) => /^\s*\|.*\|\s*$/.test(l))) return "|";
   // One column of numbers such as 1,200: the commas are thousands separators, not delimiters.
-  const grouped = /^\s*[-+(]?\s*[$€£¥]?\s*\d{1,3}(,\d{3})+(\.\d+)?\s*[%)]?\s*$/;
-  if (!/[\t;|]/.test(text) && lines.some((l) => l.includes(",")) && lines.every((l) => !l.includes(",") || grouped.test(l))) return "\t";
+  // 1,5 is one number as well when a line without a comma, such as the header, shows that there is one column.
+  if (!/[\t;|]/.test(text) && lines.some((l) => l.includes(","))) {
+    const whole = (l: string) => /^[^,]*\d(?:,\d{3})+(?:\.\d+)?[^,\d]*$/.test(l) && parseNumber(l, "dot") !== null;
+    const decimal = (l: string) => /^[^,]*\d,\d+[^,\d]*$/.test(l) && parseNumber(l, "comma") !== null;
+    if (lines.every((l) => !l.includes(",") || whole(l))) return "\t";
+    if (lines.some((l) => !l.includes(",")) && lines.every((l) => !l.includes(",") || decimal(l))) return "\t";
+  }
   let best = ",";
   let bestTotal = 0;
   for (const d of DELIMITERS) {
@@ -93,6 +107,8 @@ export function parseDelimited(text: string, delimiter = detectDelimiter(text), 
 
 export interface Trimmed {
   rows: string[][];
+  /** The cells were divided by semicolons, because the comma is the decimal mark where the table came from. */
+  semicolons?: boolean;
   /** Rows and columns with something in them, before the limits. */
   total: number;
   wide: number;
@@ -117,239 +133,12 @@ export function trimGrid(rows: string[][]): Trimmed {
 const tidyGrid = (rows: string[][]): string[][] => trimGrid(rows).rows;
 
 /** Copied cells or typed text as a table. */
-export const tableOf = (text: string): Trimmed => trimGrid(parseDelimited(text, undefined, false));
-
-/* ------------------------------------------------------------------ numbers */
-
-const CUR = "$€£¥₹₩₽₺₫฿₪";
-const NULLS = new Set(["", "-", "–", "—", "n/a", "na", "null", "nan", "#n/a", "..", "…"]);
-
-export const isBlank = (raw: string) => NULLS.has(raw.trim().toLowerCase());
-
-interface NumberParts {
-  body: string;
-  negative: boolean;
-  prefix: string;
-  suffix: string;
-  multiplier: number;
-}
-
-/** Peels sign, currency, percent and k/M/B off a cell, leaving the digits and separators. */
-function splitNumber(raw: string): NumberParts | null {
-  let s = raw.trim().replace(/[\u00a0\u202f\u2009]/g, " ");
-  if (!s || s.length > 40) return null;
-  // Excel's Accounting format shows zero as "$ -" or "- €".
-  if (new RegExp(`^(?:[${CUR}]\\s*[-−–—]|[-−–—]\\s*[${CUR}])$`).test(s)) return { body: "0", negative: false, prefix: "", suffix: "", multiplier: 1 };
-  let negative = false;
-  const takeParens = () => {
-    if (/^\(.+\)$/.test(s)) {
-      negative = !negative;
-      s = s.slice(1, -1).trim();
-    }
-  };
-  takeParens();
-  const takeSign = () => {
-    const m = /^[-−–+]\s*/.exec(s);
-    if (m) {
-      if (m[0][0] !== "+") negative = !negative;
-      s = s.slice(m[0].length);
-    }
-  };
-  let prefix = "";
-  let suffix = "";
-  let multiplier = 1;
-  takeSign();
-  // Only real currency codes count as a prefix: "INV-1001", "SKU 12" and "JAN 2024" are text or dates, not numbers.
-  const ISO = "USD|EUR|GBP|JPY|CHF|CAD|AUD|NZD|CNY|INR|SEK|NOK|DKK|PLN|CZK|HUF|RON|BGN|BRL|MXN|ARS|CLP|COP|ZAR|KRW|TRY|RUB|UAH|SGD|HKD|TWD|AED|SAR|QAR|KWD|EGP|MAD|ILS|THB|IDR|MYR|PHP|VND|PKR|NGN";
-  let m = new RegExp(`^([${CUR}]|[A-Z]{1,2}\\$|(?:${ISO})(?=[\\s\\d.,-]))\\s*`).exec(s);
-  if (m) {
-    prefix = /^[A-Z]{3}$/.test(m[1]) ? `${m[1]} ` : m[1];
-    s = s.slice(m[0].length);
-    takeParens();
-  }
-  takeSign();
-  m = new RegExp(`\\s*(%|[${CUR}]|[A-Z]{3})$`).exec(s);
-  // "10 MAY" and "3 MON" are dates that lost their year, not amounts with a unit.
-  if (m && !/^(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC|MON|TUE|WED|THU|FRI|SAT|SUN)$/.test(m[1])) {
-    suffix = m[1] === "%" ? "%" : ` ${m[1]}`;
-    s = s.slice(0, s.length - m[0].length);
-    takeParens();
-  }
-  m = /\s?(k|K|M|B|bn)$/.exec(s);
-  if (m && /\d$/.test(s.slice(0, s.length - m[0].length))) {
-    multiplier = m[1].toLowerCase() === "k" ? 1e3 : m[1] === "M" ? 1e6 : 1e9;
-    s = s.slice(0, s.length - m[0].length);
-  }
-  if (!/^(?=.*\d)[\d.,' ’]+(?:[eE][-+]?\d+)?$/.test(s)) return null;
-  // Spaces and apostrophes are only allowed as thousands separators.
-  const mantissa = s.replace(/[eE][-+]?\d+$/, "");
-  if (/[ '’]/.test(mantissa)) {
-    if (!/^\d{1,3}(?:[ '’]\d{3})+(?:[.,]\d+)?$/.test(mantissa)) return null;
-    s = s.replace(/[ '’]/g, "");
-  }
-  return { body: s, negative, prefix, suffix, multiplier };
-}
-
-/** Which decimal mark a number must be using, or "either" when it could be both. */
-function styleOf(body: string): "dot" | "comma" | "either" | null {
-  const b = body.replace(/[eE][-+]?\d+$/, "");
-  const dots = b.split(".").length - 1;
-  const commas = b.split(",").length - 1;
-  if (!dots && !commas) return /^\d+$/.test(b) ? "either" : null;
-  if (dots && commas) {
-    if (b.lastIndexOf(".") > b.lastIndexOf(",")) return /^\d{1,3}(,\d{3})+\.\d+$/.test(b) ? "dot" : null;
-    return /^\d{1,3}(\.\d{3})+,\d+$/.test(b) ? "comma" : null;
-  }
-  const sep = dots ? "." : ",";
-  const asThousands = sep === "," ? "dot" : "comma";
-  const asDecimal = sep === "." ? "dot" : "comma";
-  const grouped = new RegExp(`^\\d{1,3}(\\${sep}\\d{3})+$`).test(b);
-  if (dots + commas > 1) return grouped ? asThousands : null;
-  const [whole, frac] = b.split(sep);
-  if (!/^\d*$/.test(whole) || !/^\d+$/.test(frac)) return null;
-  if (grouped && whole !== "0") return "either";
-  return asDecimal;
-}
-
-function toNumber(body: string, style: "dot" | "comma"): { value: number; decimals: number } | null {
-  const expMatch = /[eE][-+]?\d+$/.exec(body);
-  const exp = expMatch ? expMatch[0] : "";
-  const mantissa = exp ? body.slice(0, -exp.length) : body;
-  const attempt = (st: "dot" | "comma") => {
-    const T = st === "dot" ? "," : ".";
-    const D = st === "dot" ? "." : ",";
-    const m = new RegExp(`^(?:\\d{1,3}(?:\\${T}\\d{3})+|\\d*)(?:\\${D}(\\d*))?$`).exec(mantissa);
-    if (!m) return null;
-    const value = Number(mantissa.split(T).join("").replace(D, ".") + exp);
-    return Number.isFinite(value) ? { value, decimals: m[1]?.length ?? 0 } : null;
-  };
-  return attempt(style) ?? attempt(style === "dot" ? "comma" : "dot");
-}
-
-export interface ParsedNumber {
-  value: number;
-  prefix: string;
-  suffix: string;
-  decimals: number;
-}
-
-/** Every edit reads the whole table again, and most cells have not changed. */
-function remember<T>(read: (raw: string) => T): (raw: string) => T {
-  const known = new Map<string, T>();
-  return (raw) => {
-    if (known.has(raw)) return known.get(raw) as T;
-    const result = read(raw);
-    if (known.size > 60_000) known.clear();
-    known.set(raw, result);
-    return result;
-  };
-}
-
-const numberIn = {
-  dot: remember((raw) => readNumber(raw, "dot")),
-  comma: remember((raw) => readNumber(raw, "comma")),
-};
-/** The number in a cell with its currency or percent sign, or null when it is something else. */
-export const parseNumber = (raw: string, style: "dot" | "comma"): ParsedNumber | null => numberIn[style](raw);
-
-function readNumber(raw: string, style: "dot" | "comma"): ParsedNumber | null {
-  const parts = splitNumber(raw);
-  if (!parts) return null;
-  const n = toNumber(parts.body, style);
-  if (!n) return null;
-  // toPrecision drops the floating-point residue of 4.1 × 1e6 (4099999.9999999995).
-  const value = Number(((parts.negative ? -n.value : n.value) * parts.multiplier).toPrecision(15));
-  return { value, prefix: parts.prefix, suffix: parts.suffix, decimals: parts.multiplier === 1 ? n.decimals : 0 };
-}
-
-/** Votes across the grid: do the numbers use 1,234.5 or 1.234,5? */
-export function detectNumberStyle(rows: string[][]): "dot" | "comma" {
-  let dot = 0;
-  let comma = 0;
-  let seen = 0;
-  outer: for (const row of rows) {
-    for (const cell of row) {
-      if (!/[.,]/.test(cell)) continue;
-      const parts = splitNumber(cell);
-      if (!parts) continue;
-      const style = styleOf(parts.body);
-      if (style === "dot") dot += 1;
-      else if (style === "comma") comma += 1;
-      if (++seen > 4000) break outer;
-    }
-  }
-  return comma > dot ? "comma" : "dot";
-}
-
-/* ------------------------------------------------------------------ dates */
-
-const MONTH_RE = /^(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sep(t(ember)?)?|oct(ober)?|nov(ember)?|dec(ember)?)$/i;
-const MONTH_KEYS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
-
-function monthOf(word: string): number {
-  const w = word.replace(/\.$/, "");
-  return MONTH_RE.test(w) ? MONTH_KEYS.indexOf(w.slice(0, 3).toLowerCase()) + 1 : 0;
-}
-
-const fullYear = (y: string) => (y.length === 4 ? Number(y) : Number(y) + (Number(y) < 70 ? 2000 : 1900));
-
-function utc(y: number, m: number, d: number, hh = 0, mm = 0, ss = 0): number | null {
-  if (m < 1 || m > 12 || d < 1 || d > 31 || y < 1000 || y > 9999) return null;
-  const t = Date.UTC(y, m - 1, d, hh, mm, ss);
-  return new Date(t).getUTCDate() === d ? t : null;
-}
-
-const dateIn = {
-  dmy: remember((raw) => readDate(raw, "dmy")),
-  mdy: remember((raw) => readDate(raw, "mdy")),
-};
-/** The date in a cell as UTC milliseconds, or null. */
-export const parseDate = (raw: string, order: "dmy" | "mdy"): number | null => dateIn[order](raw);
-
-function readDate(raw: string, order: "dmy" | "mdy"): number | null {
-  const s = raw.trim().replace(/\s+/g, " ");
-  if (s.length < 4 || s.length > 32) return null;
-  let m: RegExpExecArray | null;
-  if ((m = /^(\d{4})[-/.](\d{1,2})(?:[-/.](\d{1,2}))?(?:[T ](\d{1,2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.exec(s))) {
-    return utc(Number(m[1]), Number(m[2]), Number(m[3] ?? 1), Number(m[4] ?? 0), Number(m[5] ?? 0), Number(m[6] ?? 0));
-  }
-  if ((m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/.exec(s))) {
-    const a = Number(m[1]);
-    const b = Number(m[2]);
-    return order === "dmy" ? utc(fullYear(m[3]), b, a) : utc(fullYear(m[3]), a, b);
-  }
-  if ((m = /^(\d{1,2})(?:st|nd|rd|th)?[ -]([A-Za-z]{3,9}\.?),?[ -](\d{2}|\d{4})$/.exec(s))) {
-    const mo = monthOf(m[2]);
-    return mo ? utc(fullYear(m[3]), mo, Number(m[1])) : null;
-  }
-  if ((m = /^([A-Za-z]{3,9}\.?) (\d{1,2})(?:st|nd|rd|th)?,? (\d{4})$/.exec(s))) {
-    const mo = monthOf(m[1]);
-    return mo ? utc(Number(m[3]), mo, Number(m[2])) : null;
-  }
-  if ((m = /^([A-Za-z]{3,9}\.?)[ \-/]'?(\d{2}|\d{4})$/.exec(s))) {
-    const mo = monthOf(m[1]);
-    return mo ? utc(fullYear(m[2]), mo, 1) : null;
-  }
-  if ((m = /^(\d{4})[ -]([A-Za-z]{3,9}\.?)$/.exec(s))) {
-    const mo = monthOf(m[2]);
-    return mo ? utc(Number(m[1]), mo, 1) : null;
-  }
-  if ((m = /^Q([1-4])[ \-/]?'?(\d{2}|\d{4})$/i.exec(s))) return utc(fullYear(m[2]), (Number(m[1]) - 1) * 3 + 1, 1);
-  if ((m = /^(\d{4})[ \-/]?Q([1-4])$/i.exec(s))) return utc(Number(m[1]), (Number(m[2]) - 1) * 3 + 1, 1);
-  return null;
-}
-
-/** 03/04/2025 is ambiguous: look for a value above 12 in the column to settle it. */
-function detectDateOrder(cells: string[]): "dmy" | "mdy" {
-  let fallback: "dmy" | "mdy" = "mdy";
-  for (const c of cells) {
-    const m = /^(\d{1,2})([/.-])(\d{1,2})[/.-](\d{2}|\d{4})$/.exec(c.trim());
-    if (!m) continue;
-    if (Number(m[1]) > 12) return "dmy";
-    if (Number(m[3]) > 12) return "mdy";
-    if (m[2] !== "/") fallback = "dmy";
-  }
-  return fallback;
+export function tableOf(text: string): Trimmed {
+  const delimiter = detectDelimiter(text);
+  let rows = parseDelimited(text, delimiter, false);
+  // A table in Markdown has a frame of its own, and a line of dashes under the header.
+  if (delimiter === "|") rows = rows.filter((row) => !row.every((cell) => /^(?::?-+:?)?$/.test(cell.trim())));
+  return { ...trimGrid(rows), semicolons: delimiter === ";" || undefined };
 }
 
 /* ------------------------------------------------------------------ grid helpers */
@@ -366,7 +155,15 @@ export function detectHeader(cells: string[][]): boolean {
   const first = cells[0];
   const filled = first.filter((c) => c.trim() !== "");
   if (filled.length === 0) return false;
-  const numeric = filled.filter((c) => parseNumber(c, "dot") !== null);
+  // "5 km" above plain numbers is the name of a column.
+  const isName = (c: number) => {
+    const number = parseNumber(first[c], "dot");
+    if (!number) return true;
+    if (!number.suffix) return false;
+    const below = cells.slice(1, 40).map((row) => parseNumber(row[c] ?? "", "dot")).filter((one) => one !== null);
+    return below.length > 0 && below.every((one) => one.suffix !== number.suffix);
+  };
+  const numeric = first.filter((c, i) => c.trim() !== "" && !isName(i));
   if (numeric.length === 0) return true;
   // "Region | 2023 | 2024 | 2025": years in the header above numeric columns.
   const years = numeric.every((c) => /^(1[89]|20|21)\d{2}$/.test(c.trim()));
@@ -380,11 +177,12 @@ export function detectHeader(cells: string[][]): boolean {
   return false;
 }
 
-/** Turns parsed rows into a fresh data state with the header and number style detected. */
-export function importGrid(rows: string[][]): DataState {
+/** Turns parsed rows into a fresh data state with the header detected. `home` tells how the place writes that they come from. */
+export function importGrid(rows: string[][], home?: Home): DataState {
   const cells = tidyGrid(rows);
-  if (cells.length === 0) return { cells: [["", ""]], hasHeader: true, numberStyle: "auto", types: {}, sort: null, filters: [] };
-  return { cells, hasHeader: detectHeader(cells), numberStyle: "auto", types: {}, sort: null, filters: [] };
+  const settings = { numberStyle: "auto", dateOrder: "auto", home, types: {}, sort: null, filters: [] } as const;
+  if (cells.length === 0) return { ...settings, filters: [], cells: [["", ""]], hasHeader: true };
+  return { ...settings, filters: [], cells, hasHeader: detectHeader(cells) };
 }
 
 export function transposeCells(cells: string[][]): string[][];
@@ -405,7 +203,7 @@ function mostCommon(values: string[]): string {
   return n / values.length > 0.5 ? top : "";
 }
 
-function matches(filter: RowFilter, col: Column, row: number, style: "dot" | "comma", order: "dmy" | "mdy"): boolean {
+function matches(filter: RowFilter, col: Column, row: number, style: NumberStyle, order: DateOrder): boolean {
   const raw = col.raw[row] ?? "";
   const text = raw.trim().toLowerCase();
   const needle = filter.value.trim().toLowerCase();
@@ -434,6 +232,36 @@ function matches(filter: RowFilter, col: Column, row: number, style: "dot" | "co
   }
 }
 
+/** How many decimals a number needs so that the largest of its column keeps this many digits. */
+const fineness = (values: (number | null)[], digits: number) => {
+  let most = 0;
+  for (const v of values) if (v !== null) most = Math.max(most, Math.abs(v));
+  return most > 0 ? digits - 1 - Math.floor(Math.log10(most)) : 0;
+};
+
+/** The numbers of one column. "4.1m" are millions beside "850k" and metres beside "3.9m". Different units cannot share a chart. */
+function readNumbers(raw: string[], style: NumberStyle): (ParsedNumber | null)[] {
+  const parsed = raw.map((v) => (isBlank(v) ? null : parseNumber(v, style)));
+  const units = new Set(parsed.flatMap((p) => (p?.unit ? [p.suffix.trim()] : [])));
+  if (units.size === 0) return parsed;
+  const millions = units.has("m") && parsed.some((p) => p?.sized);
+  if (!millions && units.size === 1) return parsed;
+  return parsed.map((p) => (!p?.unit ? p : millions && p.suffix.trim() === "m" ? { ...p, value: Number((p.value * 1e6).toPrecision(15)), decimals: 0, suffix: "", sized: true, unit: false } : null));
+}
+
+/** What a column holds. A few words among its numbers do not make it a column of words. */
+function typeOf(filled: string[], numbers: (ParsedNumber | null)[], dates: number, lead: boolean): ColumnType {
+  const count = numbers.filter((p) => p !== null).length;
+  const all = filled.length;
+  if (all === 0) return "text";
+  if (areDatesInFigures(filled)) return "date";
+  if (count === all || (all >= 12 && count / all >= 0.92)) return "number";
+  if (dates === all ? !areNoDates(filled) : dates >= 4 && dates / all >= 0.8) return "date";
+  // Behind the first column, which may hold house numbers such as 12, 14 and 16b.
+  const bare = numbers.filter((p) => p && !p.sized && !p.unit).length;
+  return !lead && bare >= 2 && bare / all >= 0.6 ? "number" : "text";
+}
+
 /** Reads the grid into typed columns, then applies the row filters and the sort. */
 export function buildDataset(data: DataState, display = data.cells): Dataset {
   let width = 1;
@@ -442,39 +270,53 @@ export function buildDataset(data: DataState, display = data.cells): Dataset {
   const start = data.hasHeader ? 1 : 0;
   const indices = data.cells.map((_, i) => i).filter((i) => i >= start && data.cells[i].some((c) => c.trim() !== ""));
   const body = indices.map((i) => data.cells[i]);
-  const decimal = data.numberStyle === "auto" ? detectNumberStyle(body) : data.numberStyle;
+  const notation = data.numberStyle === "auto" ? readNotation(body, data.home?.style) : { style: data.numberStyle, open: null };
+  const decimal = notation.style;
+  // "Total" at the end of a column of months does not make them words.
+  const totals = new Set(body.flatMap((row, r) => (isTotal(row.find((c) => c.trim() !== "") ?? "") ? [r] : [])));
 
   const columns: Column[] = [];
-  const orders: ("dmy" | "mdy")[] = [];
+  const orders: DateOrder[] = [];
+  let openDate: Dataset["open"]["date"] = null;
   for (let c = 0; c < width; c++) {
     const raw = body.map((r) => (r[c] ?? "").trim());
-    const filled = raw.filter((v) => !isBlank(v));
-    const order = detectDateOrder(filled);
+    const lead = columns.every((col) => col.raw.every(isBlank));
+    const known = raw.map((v, r) => !isBlank(v) && !(totals.has(r) && isTotal(v)));
+    const filled = raw.filter((_, r) => known[r]);
+    const fixed = data.dateOrder && data.dateOrder !== "auto" ? data.dateOrder : null;
+    const reading = readDateOrder(filled, data.home?.order);
+    const order = fixed ?? reading.order;
     orders.push(order);
-    const parsed = raw.map((v) => (isBlank(v) ? null : parseNumber(v, decimal)));
+    const parsed = readNumbers(raw, decimal);
     const time = raw.map((v) => (isBlank(v) ? null : parseDate(v, order)));
-    const numCount = parsed.filter((p) => p !== null).length;
-    const dateCount = time.filter((t) => t !== null).length;
-    let detected: ColumnType = "text";
-    if (filled.length > 0) {
-      if (numCount === filled.length || (filled.length >= 12 && numCount / filled.length >= 0.92)) detected = "number";
-      else if (dateCount === filled.length) detected = "date";
-    }
+    const detected = typeOf(filled, parsed.filter((_, r) => known[r]), time.filter((v) => v !== null).length, lead);
+    const type = data.types[c] ?? detected;
+    if (type === "date" && !fixed && reading.open) openDate ??= { text: reading.open, col: c };
     const good = parsed.filter((p): p is ParsedNumber => p !== null);
+    const decimals = good.reduce((most, p) => Math.max(most, p.decimals), 0);
+    const num = parsed.map((p) => (p ? p.value : null));
     columns.push({
       index: c,
       name: (header[c] ?? "").trim() || t("Column {letter}", { letter: columnLetter(c) }),
-      type: data.types[c] ?? detected,
+      type,
       detected,
       raw: display === data.cells ? raw : indices.map((i) => (display[i][c] ?? "").trim()),
       keys: display === data.cells ? undefined : raw,
-      num: parsed.map((p) => (p ? p.value : null)),
+      ids: raw,
+      num,
       time,
       prefix: mostCommon(good.map((p) => p.prefix)),
       suffix: mostCommon(good.map((p) => p.suffix)),
-      decimals: Math.min(4, good.reduce((most, p) => Math.max(most, p.decimals), 0)),
+      decimals: Math.min(decimals, Math.max(4, Math.min(8, fineness(num, 3)))),
+      shown: Math.min(decimals, Math.max(2, Math.min(8, fineness(num, 2)))),
     });
   }
+  // "5 km | 25 min": with nothing else to name the rows, the first column does it.
+  const lead = columns.find((col) => col.raw.some((v) => !isBlank(v)));
+  if (lead?.type === "number" && !(lead.index in data.types) && lead.raw.every((v) => isBlank(v) || parseNumber(v, decimal)?.unit) && columns.every((col) => col === lead || col.type === "number" || col.raw.every(isBlank)) && columns.some((col) => col !== lead && col.type === "number")) {
+    lead.type = lead.detected = "text";
+  }
+  tellApart(columns);
 
   let rows = body.map((_, i) => i);
   for (const f of data.filters) {
@@ -500,39 +342,114 @@ export function buildDataset(data: DataState, display = data.cells): Dataset {
     });
   }
   const pick = <T,>(arr: T[]) => rows.map((r) => arr[r]);
+  const unread: Unread[] = [];
+  for (const col of columns) {
+    if (col.type === "text") continue;
+    const values = col.type === "number" ? col.num : col.time;
+    const texts = col.keys ?? col.raw;
+    rows.forEach((r, row) => {
+      if (values[r] === null && !isBlank(texts[r])) unread.push({ col: col.index, row, text: texts[r] });
+    });
+  }
+  const openNumber = notation.open?.trim();
   return {
-    columns: columns.map((col) => ({ ...col, raw: pick(col.raw), keys: col.keys && pick(col.keys), num: pick(col.num), time: pick(col.time) })),
+    columns: columns.map((col) => ({ ...col, raw: pick(col.raw), keys: col.keys && pick(col.keys), ids: pick(col.ids), num: pick(col.num), time: pick(col.time) })),
     rowCount: rows.length,
     totalRows: body.length,
     at: pick(indices),
     decimal,
     dateOrder: orders,
+    open: { number: openNumber && columns.some((col) => col.type === "number" && (col.keys ?? col.raw).includes(openNumber)) ? openNumber : null, date: openDate },
+    unread,
   };
 }
 
 /* ------------------------------------------------------------------ defaults */
 
+const YEARS = /year|jahr|ann[ée]e|jaar|tahun|founded|built|born|since|^(?:an|a[ñn]o|anno|rok|год|рік|y[ıi]l|år|năm|年|年份|년|연도|साल|वर्ष|سنة|السنة|سال|বছর)$/iu;
+const CODES = /^(?:#|id|nr|no|index|rank|rang|pos|code|zip(?: code)?|plz|postcode|phone|lat(?:itude)?|lon(?:gitude)?|lng)\.?$|[\s_-](?:id|code)$/i;
+
+const filledIn = (col: Column) => (col.keys ?? col.raw).filter((v) => !isBlank(v));
+/** Every row has a name of its own. */
+const isUnique = (col: Column) => {
+  const names = filledIn(col);
+  return names.length > 0 && new Set(names).size === names.length;
+};
+const isYears = (col: Column) => {
+  const cells = filledIn(col);
+  return cells.length > 1 && cells.every(isYear);
+};
+
+/** Number columns that measure nothing beside the others: years, running numbers and codes, and sums of the rest. */
+export function besideThePoint(ds: Dataset): Column[] {
+  const numeric = ds.columns.filter((c) => c.type === "number");
+  const label = ds.columns.find((c) => c.type !== "number" && filledIn(c).length > 0);
+  const names = numeric.filter((col) => {
+    if (CODES.test(col.name)) return true;
+    if (!label) return false;
+    const values = col.num.filter((v): v is number => v !== null);
+    const before = col.index < label.index;
+    if (isYears(col)) return YEARS.test(col.name) || (before && values.every((v, i) => i === 0 || v >= values[i - 1]));
+    return before && values.length > 1 && values[0] <= 1 && values.every((v, i) => v === values[0] + i);
+  });
+  const rest = numeric.filter((col) => !names.includes(col));
+  const sums = rest.filter((col, i) => {
+    const named = isTotal(col.name);
+    if (!named && i < rest.length - 1) return false;
+    const parts = rest.filter((one) => one !== col && !isTotal(one.name) && one.prefix === col.prefix && one.suffix === col.suffix);
+    if (parts.length < 2) return false;
+    let [rows, right] = [0, 0];
+    col.num.forEach((total, r) => {
+      const values = parts.map((part) => part.num[r]).filter((v) => v !== null);
+      if (total === null || values.length === 0) return;
+      rows++;
+      if (addsUp(total, values.length, sum(values), Math.min(col.decimals, ...parts.map((part) => part.decimals)))) right++;
+    });
+    return named ? rows > 0 && right / rows >= 0.9 : rows >= 3 && right === rows;
+  });
+  return names.length + sums.length < numeric.length ? [...names, ...sums] : [];
+}
+
 /** Picks a category column, value columns and a chart type that suit freshly loaded data. */
 export function suggestMapping(ds: Dataset): Pick<ChartSpec, "type" | "x" | "series" | "lineSeries" | "size" | "label"> {
   const cols = ds.columns;
-  const numeric = cols.filter((c) => c.type === "number");
-  const firstLabel = cols.find((c) => c.type !== "number");
+  const beside = besideThePoint(ds);
+  const all = cols.filter((c) => c.type === "number");
+  let numeric = all.filter((c) => !beside.includes(c));
+  const labels = cols.filter((c) => c.type !== "number" && (all.length === 0 || filledIn(c).length > 0));
+  // A column where every row has its own name says more than one that repeats itself.
+  let label: Column | undefined = labels[0] && !isUnique(labels[0]) ? (labels.find(isUnique) ?? labels[0]) : labels[0];
+  // One country, year by year: the years are the names.
+  const years = all.find((c) => isYears(c) && isUnique(c));
+  if (label && years && numeric.some((c) => c !== years) && !isUnique(label)) {
+    label = undefined;
+    numeric = [years, ...numeric.filter((c) => c !== years)];
+  }
   let type: ChartType = "column";
-  let x: number | null = firstLabel ? firstLabel.index : null;
-  let series = numeric.map((c) => c.index);
-  if (!firstLabel && numeric.length >= 2) {
+  let x: number | null = label ? label.index : null;
+  let measures = numeric;
+  if (!label && numeric.length >= 2) {
     // No labels at all: years and even steps still make an x axis, otherwise it is a scatter.
     const first = numeric[0];
     x = first.index;
-    series = numeric.slice(1).map((c) => c.index);
+    measures = numeric.slice(1);
     type = isScale(first.num) ? "line" : "scatter";
-  } else if (firstLabel?.type === "date") type = "line";
-  else if (ds.rowCount > 24 && firstLabel) type = "line";
-  // Percentages next to plain amounts would hug the baseline on a shared axis, so they start unticked.
-  const percent = series.filter((i) => cols[i].suffix === "%");
-  if (type !== "scatter" && percent.length > 0 && percent.length < series.length) series = series.filter((i) => !percent.includes(i));
-  series = series.slice(0, 8);
-  return { type, x, series, lineSeries: [], size: null, label: null };
+  } else if (label?.type === "date") type = "line";
+  else if (ds.rowCount > 24 && label) type = labelsInOrder(label.keys ?? label.raw) ? "line" : "bar";
+  // Percentages next to plain amounts would hug the baseline on a shared axis, so they start unticked, and so does any
+  // other unit that is far from the first one.
+  if (type !== "scatter") {
+    const amounts = measures.filter((c) => c.suffix !== "%");
+    if (amounts.length > 0) measures = amounts.filter((c) => (c.prefix === amounts[0].prefix && c.suffix === amounts[0].suffix) || !farApart(c, amounts[0]));
+  }
+  return { type, x, series: measures.slice(0, 8).map((c) => c.index), lineSeries: [], size: null, label: null };
+}
+
+/** One is more than eight times as high as the other. */
+function farApart(a: Column, b: Column): boolean {
+  const high = (col: Column) => col.num.reduce<number>((most, v) => Math.max(most, Math.abs(v ?? 0)), 0);
+  const [one, two] = [high(a), high(b)];
+  return Math.max(one, two) > Math.min(one, two) * 8;
 }
 
 /** The cleaned table as CSV: plain numbers, ISO dates, quoted text where needed. */

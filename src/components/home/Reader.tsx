@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useDeferredValue, useEffect, useId, useMemo, useState } from "react";
 import { t } from "@/i18n";
 import { toast, useIntake } from "@/kit";
-import { blankDoc, datasetOf, replaceData } from "@/lib/chart/document";
+import { blankDoc, datasetOf, takeTable } from "@/lib/chart/document";
 import { readDoc } from "@/lib/chart/draw";
 import { ACCEPT } from "@/lib/chart/files";
 import { tableOf } from "@/lib/chart/parse";
@@ -21,9 +21,9 @@ const SIZE = { width: 512, height: 288 };
 
 /** The chart of a typed or pasted table, or null while there are no numbers to draw. */
 function chartOf(text: string): ChartDoc | null {
-  const { rows } = tableOf(text);
-  if (rows.length < 2) return null;
-  const doc = replaceData(blankDoc(), rows);
+  const table = tableOf(text);
+  if (table.rows.length < 2) return null;
+  const { doc } = takeTable(blankDoc(), table);
   return datasetOf(doc.data).columns.some((col) => col.type === "number") ? doc : null;
 }
 

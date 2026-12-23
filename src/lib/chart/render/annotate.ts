@@ -1,5 +1,5 @@
 import { t } from "@/i18n";
-import { parseNumber } from "../parse";
+import { parseNumber, type ParsedNumber } from "../numbers";
 import { formatList } from "../presentation";
 import { el, truncate, wrapText, type SvgNode } from "../svg";
 import type { ChartSpec } from "../types";
@@ -12,15 +12,17 @@ export interface AnnotationMap {
   plot: Rect;
   /** True when the value axis runs left to right (horizontal bars). */
   horizontal?: boolean;
-  /** Pixel position of a value on the value axis, or null when it is off the axis. */
-  value?: (v: number) => number | null;
-  fmtValue?: (v: number, decimals?: number) => string;
+  /** Pixel position of a value, or null when it is off the axis. 0 is the main axis, 1 the one of the lines at the right. */
+  value?: (v: number, axis?: number) => number | null;
+  fmtValue?: (v: number, decimals?: number, axis?: number) => string;
+  /** The axis that a typed value is meant for, by its unit. */
+  axisOf?: (typed: ParsedNumber) => number;
   /** Pixel centre and extent of a category (or a number on a numeric x axis). */
   xPos?: (key: string) => { c: number; lo: number; hi: number } | null;
   /** Pixel position of one data point. `bar` marks the end of a bar, which needs no ring. */
   point?: (category: string, series: number) => (Pt & { bar?: boolean; below?: boolean }) | null;
   /** Average of a series over a stretch, and where that stretch starts and ends. */
-  mean?: (from: string, to: string, series: number) => { value: number; lo: number; hi: number } | null;
+  mean?: (from: string, to: string, series: number) => { value: number; lo: number; hi: number; axis?: number } | null;
 }
 
 export interface AnnotationLayers {
@@ -28,9 +30,6 @@ export interface AnnotationLayers {
   lines: SvgNode[];
   over: SvgNode[];
 }
-
-/** Reads a typed value the way the data is read, so "1,000" is a thousand in dot-decimal data and "1,5" is 1.5 in comma-decimal data. */
-const toNumber = (s: string, style: "dot" | "comma") => parseNumber(s, style)?.value ?? null;
 
 /** True when lines run across the bars at a value. They pass close to the ends of the bars, so the numbers move to the feet. */
 export const hasLevels = (spec: ChartSpec) => spec.annotations.some((a) => a.kind === "mean" || (a.kind === "line" && a.axis === "value"));
@@ -93,7 +92,7 @@ export function annotate(c: Ctx, m: AnnotationMap): AnnotationLayers {
     }
     if (a.kind === "mean") {
       const at = m.mean?.(a.from, a.to, a.series) ?? null;
-      const pos = at ? (m.value?.(at.value) ?? null) : null;
+      const pos = at ? (m.value?.(at.value, at.axis) ?? null) : null;
       if (!at || pos === null) {
         if (!a.told) skipped.push(a.label || t("{from} to {to}", { from: a.from, to: a.to }));
         continue;
@@ -136,9 +135,12 @@ export function annotate(c: Ctx, m: AnnotationMap): AnnotationLayers {
       let pos: number | null = null;
       let text = a.label.trim();
       if (onValue) {
+        // "1,000" is a thousand in a table with decimal points, and "1,5" is one and a half in one with commas.
         const typed = parseNumber(a.value, c.ds.decimal);
-        pos = typed ? (m.value?.(typed.value) ?? null) : null;
-        if (typed && m.fmtValue) text = text ? `${text} ${m.fmtValue(typed.value, typed.decimals)}` : m.fmtValue(typed.value, typed.decimals);
+        const axis = typed ? m.axisOf?.(typed) : undefined;
+        pos = typed ? (m.value?.(typed.value, axis) ?? null) : null;
+        const value = typed && m.fmtValue ? m.fmtValue(typed.value, typed.decimals, axis) : "";
+        text = [text, value].filter((part) => part !== "").join(" ");
       } else pos = m.xPos?.(a.value)?.c ?? null;
       if (pos === null) {
         if (a.value.trim()) skipped.push(a.label || a.value);
@@ -156,10 +158,9 @@ export function annotate(c: Ctx, m: AnnotationMap): AnnotationLayers {
     let lo: number | null = null;
     let hi: number | null = null;
     if (onValue) {
-      const v0 = toNumber(a.from, c.ds.decimal);
-      const v1 = toNumber(a.to, c.ds.decimal);
-      lo = v0 === null ? null : (m.value?.(v0) ?? null);
-      hi = v1 === null ? null : (m.value?.(v1) ?? null);
+      const ends = [a.from, a.to].map((text) => parseNumber(text, c.ds.decimal));
+      const axis = ends.reduce((most, typed) => Math.max(most, typed ? (m.axisOf?.(typed) ?? 0) : 0), 0);
+      [lo, hi] = ends.map((typed) => (typed ? (m.value?.(typed.value, axis) ?? null) : null));
     } else {
       const p0 = m.xPos?.(a.from);
       const p1 = m.xPos?.(a.to);

@@ -1,4 +1,4 @@
-import { parseDelimited, trimGrid, type Trimmed } from "./parse";
+import { tableOf, trimGrid, type Trimmed } from "./parse";
 
 export interface LoadedSheet extends Trimmed {
   name: string;
@@ -60,7 +60,7 @@ export async function readDataFile(file: File): Promise<LoadedSheet[]> {
   }
   const text = decodeText(new Uint8Array(await file.arrayBuffer()));
   if (text.includes("\u0000")) throw new Error("That does not look like a text or spreadsheet file.");
-  const sheet = trimGrid(parseDelimited(text, undefined, false));
+  const sheet = tableOf(text);
   if (sheet.rows.length === 0) throw new Error("That file is empty.");
   return [{ name: file.name, ...sheet }];
 }

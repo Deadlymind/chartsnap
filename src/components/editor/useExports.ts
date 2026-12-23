@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { t } from "@/i18n";
 import { copy, fileName, save, toast } from "@/kit";
 import { embedSnippet, maxPngScale, pngBlob, svgFile } from "@/lib/chart/export";
@@ -29,6 +29,8 @@ export interface Exports {
 /** Everything that leaves the desk. */
 export function useExports(scene: Scene, ds: Dataset, font: FontId, title: string): Exports {
   const [busy, setBusy] = useState(false);
+  /** Known at once, before the buttons are drawn again: a double click makes one file. */
+  const making = useRef(false);
   const most = maxPngScale(scene);
   const usual = Math.min(2, most);
   const file = (ending: string, scale = 1) => fileName(`${title.slice(0, 74)}${scale > 1 ? `@${scale}x` : ""}`, ending, "chart");
@@ -55,13 +57,15 @@ export function useExports(scene: Scene, ds: Dataset, font: FontId, title: strin
 
   /** Makes one file at a time, and explains itself when that does not work out. */
   const run = async (make: () => Promise<[blob: Blob, name: string]>) => {
-    if (busy) return;
+    if (making.current) return;
+    making.current = true;
     setBusy(true);
     try {
       save(...(await make()));
     } catch (error) {
       toast.error(t("The file could not be made."), { description: error instanceof Error ? error.message : undefined });
     } finally {
+      making.current = false;
       setBusy(false);
     }
   };

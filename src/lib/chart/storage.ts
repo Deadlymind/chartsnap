@@ -1,4 +1,5 @@
 import { kept } from "../kept";
+import { duplicateDoc } from "./presentation";
 import { SAMPLES, sampleDoc } from "./samples";
 import { LEGACY_LOOK, defaultSpec, emptyData, uid, type ChartDoc, type ChartSpec, type Claim, type Facts } from "./types";
 
@@ -23,10 +24,12 @@ export function normalizeDoc(raw: unknown): ChartDoc | null {
   if (!isRecord(raw) || !isRecord(raw.data) || !Array.isArray(raw.data.cells)) return null;
   const doc = raw as Partial<ChartDoc>;
   const base = defaultSpec();
-  const given: Partial<ChartSpec> = isRecord(doc.spec) ? doc.spec : {};
+  const { secondAxis, ...given }: Partial<ChartSpec> & { secondAxis?: unknown } = isRecord(doc.spec) ? doc.spec : {};
   // Weight, size and margin of the title came with the redesign. Without them this is an older chart.
   const look = given.titleWeight === undefined ? LEGACY_LOOK : {};
   const spec: ChartSpec = { ...base, ...look, ...given };
+  // Lines used to have an axis of their own even beside bars of the same unit. Only a clear no is still a choice.
+  if (given.lineAxis === undefined && secondAxis === false) spec.lineAxis = "shared";
   if (spec.theme === "page") spec.theme = "light";
   delete spec.cut;
   spec.number = { ...base.number, ...(isRecord(given.number) ? given.number : {}) };
@@ -98,6 +101,27 @@ export function storeSaved(docs: ChartDoc[]): boolean {
   const done = docs.length > 0 ? write(SAVED_KEY, docs) : drop(SAVED_KEY);
   savedCharts.changed();
   return done;
+}
+
+const sameWork = (a: ChartDoc, b: ChartDoc) => JSON.stringify([a.data.cells, a.spec]) === JSON.stringify([b.data.cells, b.spec]);
+
+/**
+ * Lays a chart on top of the saved ones, in place of its older version. A version that somebody else has saved since
+ * this one was opened stays beside it under a name of its own. `since` is the time of the version that was opened, and
+ * `own` holds the times of those that this page has saved.
+ */
+export function shelve(list: ChartDoc[], chart: ChartDoc, since: number, own: ReadonlySet<number>): { list: ChartDoc[]; other: ChartDoc | null } {
+  const there = list.find((one) => one.id === chart.id);
+  const strange = there && there.updatedAt !== since && !own.has(there.updatedAt) && !sameWork(there, chart);
+  const other = strange ? { ...duplicateDoc(there), updatedAt: there.updatedAt } : null;
+  return { list: [chart, ...(other ? [other] : []), ...list.filter((one) => one.id !== chart.id)], other };
+}
+
+/** Lays a deleted chart back in its place, among everything that has been saved since. */
+export function putBack(list: ChartDoc[], chart: ChartDoc, at: number): ChartDoc[] {
+  if (list.some((one) => one.id === chart.id)) return list;
+  const place = Math.min(Math.max(0, at), list.length);
+  return [...list.slice(0, place), chart, ...list.slice(place)];
 }
 
 /** The unfinished chart of an older version, once. */

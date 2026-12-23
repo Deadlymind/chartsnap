@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { asKind } from "../examples";
-import { blankDoc, replaceData } from "../document";
+import { blankDoc, takeTable } from "../document";
 import { draw, readDoc, textScaleFor } from "../draw";
-import { parseDelimited } from "../parse";
+import { tableOf } from "../parse";
 import { SAMPLES, findSample, sampleDoc } from "../samples";
 import { estimateWidth, serialize, type SvgNode } from "../svg";
 import { CHART_TYPES, SIZE_PRESETS, type ChartDoc, type ChartSpec, type ChartType } from "../types";
@@ -10,7 +10,7 @@ import { overlap } from "./placing";
 
 const paint = (doc: ChartDoc, patch?: Partial<ChartSpec>) => draw(readDoc(doc, "en"), estimateWidth, patch);
 const code = (scene: ReturnType<typeof paint>) => serialize(scene.svg, { interactive: true });
-const own = (text: string, type: ChartType) => asKind(replaceData(blankDoc(), parseDelimited(text)), type);
+const own = (text: string, type: ChartType) => asKind(takeTable(blankDoc(), tableOf(text)).doc, type);
 const sample = (id: string) => {
   const found = findSample(id);
   if (!found) throw new Error(`No sample ${id}.`);

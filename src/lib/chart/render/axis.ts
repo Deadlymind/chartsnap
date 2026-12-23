@@ -22,11 +22,11 @@ export const countsWhole = (cols: Column[]) => cols.every((col) => col.decimals 
 export const scaleFor = (min: number, max: number, forceZero: boolean, target: number, whole: boolean): Scale => niceScale(...softZero(min, max, forceZero), target, whole);
 
 /** The value axis with the limits set by hand, if they make sense for this chart. */
-export function valueScale(c: Ctx, lo: number, hi: number, o: { zero: boolean; target: number; bars: boolean; whole: boolean }): Scale {
+export function valueScale(c: Ctx, lo: number, hi: number, o: { zero: boolean; target: number; bars: boolean; areas?: boolean; whole: boolean }): Scale {
   const { spec } = c;
   let { axisMin, axisMax } = spec;
-  if (o.bars && !spec.cut && ((axisMin !== null && axisMin > 0) || (axisMax !== null && axisMax < 0))) {
-    c.warnings.push(t("Bars start at zero, because their length is the value. Use a line chart to zoom in."));
+  if ((o.bars || o.areas) && !spec.cut && ((axisMin !== null && axisMin > 0) || (axisMax !== null && axisMax < 0))) {
+    c.warnings.push(o.bars ? t("Bars start at zero, because their length is the value. Use a line chart to zoom in.") : t("Areas start at zero, because their height is the value. Use a line chart to zoom in."));
     if (axisMin !== null && axisMin > 0) axisMin = null;
     if (axisMax !== null && axisMax < 0) axisMax = null;
   }

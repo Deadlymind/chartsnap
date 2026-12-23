@@ -16,8 +16,9 @@ describe("a trend line", () => {
   it("speaks of months when the dates are months", () => {
     const months = [0, 1, 2, 3, 4, 5].map((month) => Date.UTC(2025, month, 1));
     const trend = trendOf(linear, "date", months, [10, 20, 30, 40, 50, 60]);
-    expect(trend?.text).toMatch(/^\+10(\.\d+)? a month, R² 1\.00$/);
-    expect(trend?.meaning).toBe("x counts from the first date.");
+    expect(trend?.text).toBe("+10 a month, R² 1.00");
+    expect(trend?.equation).toBe("y = 10x + 10, R² 1.00");
+    expect(trend?.meaning).toBe("x counts the months since the first date.");
   });
 
   it("uses a real minus and leaves gaps alone", () => {

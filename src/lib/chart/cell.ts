@@ -1,6 +1,9 @@
 import { t } from "@/i18n";
 import { dateText } from "./dates";
-import { detectNumberStyle, isBlank, parseDate, parseNumber } from "./parse";
+import { homeOf } from "../home";
+import { readNotation } from "./numbers";
+import { isBlank, parseDate, parseNumber } from "./parse";
+import { readDateOrder } from "./when";
 import type { Column } from "./types";
 
 export interface CellReading {
@@ -24,8 +27,9 @@ export function printCell(col: Column, row: number, lang: string): string {
 export function readCell(raw: string, lang: string): CellReading {
   const text = raw.trim();
   if (isBlank(text)) return { kind: "gap", text: t("a gap") };
-  const number = parseNumber(text, detectNumberStyle([[text]]));
+  const home = homeOf();
+  const number = parseNumber(text, readNotation([[text]], home?.style).style);
   if (number) return { kind: "number", text: print(number.value, number.decimals, number.prefix, number.suffix, lang) };
-  const time = parseDate(text, "dmy");
+  const time = parseDate(text, readDateOrder([text], home?.order ?? "dmy").order);
   return time === null ? { kind: "name", text: t("a name") } : { kind: "date", text: dateText(time) };
 }

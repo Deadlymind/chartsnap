@@ -18,7 +18,7 @@ import { useWork } from "../work";
 const NONE: HouseStyle[] = [];
 const MOST_COLOURS = 12;
 const fonts = Object.entries(FONTS).map(([value, font]): Option<FontId> => ({ value: value as FontId, label: font.label }));
-const SEPARATORS: Option<Separators>[] = ["1,234.5", "1.234,5", "1 234,5", "1234.5"].map((value) => ({ value: value as Separators, label: value }));
+const SEPARATORS: Option<Separators>[] = ["1,234.5", "1.234,5", "1 234,5", "1 234.5", "1\u2019234.5", "12,34,567.8", "1234.5"].map((value) => ({ value: value as Separators, label: value }));
 
 /** The visitor's own chart, once in every style, to be put on with one click. */
 function HouseStyles() {

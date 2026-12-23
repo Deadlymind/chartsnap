@@ -1,7 +1,8 @@
 import { plural, t } from "@/i18n";
 import { sameThingTwice } from "./calendar";
+import { keepsTime } from "./gaps";
 import { comparable, readShape } from "./shape";
-import { fitLine, isScale } from "./stats";
+import { fitLine, isScale, sum } from "./stats";
 import { NUMERIC_X, type ChartSpec, type ChartType, type Column, type Dataset } from "./types";
 
 export interface Fit {
@@ -33,12 +34,19 @@ export function rankFits(ds: Dataset, spec: ChartSpec): Fit[] {
   const N = numeric.length;
   const M = N + (shape.x?.type === "number" ? 1 : 0);
   const alike = series.every((col) => comparable(col, series[0]));
-  const units = new Set(series.map((c) => `${c.prefix}|${c.suffix}`)).size;
+  const unitOf = (col: Column) => `${col.prefix}|${col.suffix}`;
+  const units = new Set(series.map(unitOf)).size;
+  const overTime = shape.x !== null && keepsTime(shape.x);
   const twice = S === 2 && sameThingTwice(series[0].name, series[1].name);
   /** Several columns on one axis: a problem when they differ in unit, or when some would lie flat. */
   const clash = S > 1 && units > 1 ? t("The columns have different units and cannot share one axis.") : S > 1 && !alike ? t("Next to the largest column the smallest one would lie flat.") : null;
   const single = S === 1 ? series[0] : null;
   const gains = single ? single.num.some((v) => v !== null && v > 0) : false;
+  /** Shares of 40%, 35% and 25% are parts of one whole, too. */
+  const whole = single !== null && (additive || (!negative && Math.abs(sum(single.num.map((v) => v ?? 0)) - 100) < 1));
+  /** The second column of a combination: the one that is plotted, or the one it would bring in. */
+  const others = numeric.filter((c) => c !== series[0]);
+  const second = S > 1 ? (series.find((c) => unitOf(c) !== unitOf(series[0])) ?? series[S - 1]) : S === 1 ? (others.find((c) => unitOf(c) !== unitOf(series[0])) ?? others[0]) : undefined;
   const count = plural(S, "{count} column", "{count} columns");
   const pair = shape.x?.type === "number" ? [shape.x, series[0]] : numeric;
   const linked = pair.length > 1 && !!pair[1] && link(pair[0], pair[1]) >= 0.6;
@@ -57,9 +65,9 @@ export function rankFits(ds: Dataset, spec: ChartSpec): Fit[] {
         ? [30, clash]
         : longest > 16
           ? [48, t("The names are too long to stand under columns.")]
-          : [ordered ? (S > 2 ? 60 : rows > 14 ? 66 : 88) : S > 3 ? 62 : 90, t("Few rows with short names: heights are easy to compare.")],
+          : [ordered ? (S > 2 ? 60 : rows > 14 ? 66 : 88) : S > 3 ? 62 : 90, rows > 12 ? t("Short names: heights are easy to compare.") : t("Few rows with short names: heights are easy to compare.")],
     bar: ordered
-      ? [40, t("Time reads better from left to right.")]
+      ? [40, overTime ? t("Time reads better from left to right.") : t("Rows in an order read better from left to right.")]
       : rows > 40
         ? [34, t("Too many rows to print every name.")]
         : clash
@@ -70,27 +78,29 @@ export function rankFits(ds: Dataset, spec: ChartSpec): Fit[] {
       : negative
         ? [18, t("Areas below zero are hard to read.")]
         : S === 1
-          ? [70, t("One amount over time: the filled area shows how much.")]
+          ? [70, overTime ? t("One amount over time: the filled area shows how much.") : t("One amount from row to row: the filled area shows how much.")]
           : [additive && alike ? 64 : 24, additive && alike ? t("Stacked areas show the total and its parts.") : t("Several areas cover each other.")],
-    combo: S < 2 && N < 2
+    combo: !second
       ? [6, t("Needs a second number column.")]
-      : units > 1
-        ? [87, t("The columns have different units, so one gets its own axis.")]
-        : [34, t("The columns share one unit, so one kind of mark is enough.")],
+      : unitOf(second) !== unitOf(series[0])
+        ? [S > 1 ? 87 : 34, t("The columns have different units, so one gets its own axis.")]
+        : !comparable(second, series[0])
+          ? [S > 1 ? 60 : 34, t("The numbers differ much in size, so one column gets its own axis.")]
+          : [34, unitOf(second) === "|" ? t("The numbers are alike in size, so one kind of mark is enough.") : t("The columns share one unit, so one kind of mark is enough.")],
     donut: negative
       ? [4, t("Parts of a whole cannot be negative.")]
       : ordered
         ? [16, t("A circle hides the order of the rows.")]
         : rows > 7
           ? [22, t("More than seven slices are hard to compare.")]
-          : [additive && S === 1 ? 80 : 30, t("A few parts of one whole, with the total in the middle.")],
+          : [whole ? 80 : 30, whole ? t("A few parts of one whole, with the total in the middle.") : S > 1 ? t("A circle shows only one of the columns.") : t("The numbers are not parts of one whole.")],
     pie: negative
       ? [3, t("Parts of a whole cannot be negative.")]
       : ordered
         ? [12, t("A circle hides the order of the rows.")]
         : rows > 7
           ? [18, t("More than seven slices are hard to compare.")]
-          : [additive && S === 1 ? 72 : 26, t("A few parts of one whole.")],
+          : [whole ? 72 : 26, whole ? t("A few parts of one whole.") : S > 1 ? t("A circle shows only one of the columns.") : t("The numbers are not parts of one whole.")],
     scatter: M < 2
       ? [28, t("With one number column it works as a dot plot.")]
       : rows < 5

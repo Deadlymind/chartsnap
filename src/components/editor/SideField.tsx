@@ -9,7 +9,8 @@ import { MAX_SIDE } from "@/lib/chart/types";
 export function SideField({ label, value, min, onChange }: { label: string; value: number; min: number; onChange: (value: number) => void }) {
   const [typed, setTyped] = useState<string | null>(null);
   const keep = () => {
-    const next = Math.round(Number(typed));
+    // Nobody writes a thousandth of a pixel, so the mark in 1,200 or 1.200 stands between thousands.
+    const next = Math.round(Number((typed ?? "").replace(/(\d)[.,'\u2019\s](?=\d{3}(?:\D|$))/g, "$1").replace(",", ".")));
     if (typed?.trim() && Number.isFinite(next)) {
       onChange(Math.min(MAX_SIDE, Math.max(min, next)));
       if (next < min || next > MAX_SIDE) toast(t("This side can be {min} to {max} pixels long.", { min: printCount(min), max: printCount(MAX_SIDE) }), { id: "side" });

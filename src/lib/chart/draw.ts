@@ -20,7 +20,7 @@ export function readDoc(doc: ChartDoc, lang: string): Reading {
 
 export function readSpec(ds: Dataset, spec: ChartSpec, lang: string): Reading {
   const found = findStories(ds, spec);
-  return { ds, found, spec: presentSpec(tellStory(spec, found), ds, lang) };
+  return { ds, found, spec: presentSpec(tellStory(spec, found), lang) };
 }
 
 /** Draws a reading. `patch` changes only this picture, such as its size. */

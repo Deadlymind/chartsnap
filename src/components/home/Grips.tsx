@@ -36,7 +36,7 @@ export function Grips({ scene, texts, near, onStart, onPull, onEnd }: Props) {
     const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
     const at = upright ? point.y : point.x;
     const value = axis.min + ((at - axis.from) / (axis.to - axis.from)) * (axis.max - axis.min);
-    onPull(mark.row, Math.round(Math.min(axis.max, Math.max(0, value))));
+    onPull(mark.row, Math.round(Math.min(axis.max, Math.max(axis.min, value))));
   };
   const stop = () => {
     if (pulling.current === null) return;
@@ -52,17 +52,23 @@ export function Grips({ scene, texts, near, onStart, onPull, onEnd }: Props) {
     const width = 34 + text.length * 8.6;
     const half = width / 2;
     const off = box ? 13 : 23;
-    const hold = upright ? { x: Math.min(Math.max(tip.x, half + 1), scene.width - half - 1), y: Math.max(tip.y - off, 13) } : { x: Math.min(tip.x + (box ? half + 3 : 0), scene.width - half - 1), y: tip.y - (box ? 0 : off) };
+    // Below zero a bar hangs down, or runs to the left, and its end is on the other side.
+    const below = box !== null && (upright ? box.h > 1 && tip.y > box.y + box.h / 2 : box.w > 1 && tip.x < box.x + box.w / 2);
+    const way = below ? -1 : 1;
+    const hold = upright
+      ? { x: Math.min(Math.max(tip.x, half + 1), scene.width - half - 1), y: Math.min(Math.max(tip.y - off * way, 13), scene.height - 13) }
+      : { x: Math.min(Math.max(tip.x + (box ? (half + 3) * way : 0), half + 1), scene.width - half - 1), y: tip.y - (box ? 0 : off) };
+    const deep = box ? Math.min(34, Math.max(22, upright ? box.h : box.w)) : 0;
     const area = box
       ? upright
-        ? { x: box.x, y: box.y - 26, width: box.w, height: 26 + Math.min(34, Math.max(22, box.h)) }
-        : { x: box.x + box.w - Math.min(34, Math.max(22, box.w)), y: box.y, width: 26 + Math.min(34, Math.max(22, box.w)), height: box.h }
+        ? { x: box.x, y: below ? box.y + box.h - deep : box.y - 26, width: box.w, height: 26 + deep }
+        : { x: below ? box.x - 26 : box.x + box.w - deep, y: box.y, width: 26 + deep, height: box.h }
       : { x: tip.x - 24, y: tip.y - 24, width: 48, height: 48 };
     return (
       <g key={mark.key} className="grip" data-way={upright ? "y" : "x"} data-near={near === mark.row || undefined} data-rest={mark === longest || undefined}>
         {box ? null : <circle cx={tip.x} cy={tip.y} r="7" fill="var(--ground)" stroke={mark.fill} strokeWidth="3.5" />}
         {box ? (
-          <g className="knob" transform={upright ? `translate(${tip.x} ${tip.y - 13})` : `translate(${tip.x + 13} ${tip.y}) rotate(90)`}>
+          <g className="knob" transform={upright ? `translate(${tip.x} ${tip.y - 13 * way})` : `translate(${tip.x + 13 * way} ${tip.y}) rotate(90)`}>
             <rect x="-11" y="-11" width="22" height="22" />
             <path d={ARROWS} />
           </g>

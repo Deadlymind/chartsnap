@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { datasetOf, insertColumn, replaceData, writeCells } from "../document";
+import { datasetOf, insertColumn, takeTable, writeCells } from "../document";
 import { editSpec } from "../presentation";
 import { SAMPLES, findSample, sampleDoc } from "../samples";
 import { switchType } from "../switch";
@@ -61,7 +61,7 @@ describe("a headline that somebody wrote", () => {
   });
 
   it("is questioned as soon as it stands over another table", () => {
-    const hats = replaceData(headed(sample("bakery"), "Baguettes come fourth"), [["Shop", "Hats"], ["Bow Street", "1"], ["High Street", "2"], ["Mill Lane", "9"]]);
+    const hats = takeTable(headed(sample("bakery"), "Baguettes come fourth"), { rows: [["Shop", "Hats"], ["Bow Street", "1"], ["High Street", "2"], ["Mill Lane", "9"]] }).doc;
     expect(hats.spec.title).toBe("Baguettes come fourth");
     expect(doubt(hats)?.now?.title).toContain("Mill Lane");
   });

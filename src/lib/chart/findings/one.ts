@@ -1,9 +1,10 @@
 import { t } from "@/i18n";
 import type { DataShape } from "../shape";
 import { ascending, extent, findOutliers, findShift, fitLine, longestRun, mean, median, quantile, sum } from "../stats";
+import { keyOf } from "../rows";
 import { runningSteps } from "../steps";
 import type { ChartSpec, Dataset, Focus } from "../types";
-import { isPercent, keyOf, nameOf, pointNote, sayShift, sayTrend, seriesName, wayOf, type Finding, type Speaker, type Walk } from "./speak";
+import { isPercent, nameOf, often, pointNote, sayShift, sayTrend, seriesName, wayOf, type Finding, type Speaker, type Walk } from "./speak";
 
 /** What one series says about itself. Categories in a row first, then names without an order. */
 
@@ -11,7 +12,7 @@ export function shiftFinding(shape: DataShape, w: Walk, say: Speaker): Finding |
   const n = w.values.length;
   if (n < 6) return null;
   const cut = findShift(w.values, n >= 8 ? 3 : 2);
-  const line = fitLine(w.values.map((_, i) => i), w.values);
+  const line = fitLine(w.along, w.values);
   if (!cut || !line || cut.r2 < 0.6 || cut.r2 < line.r2 + 0.02) return null;
   const { before, after } = cut;
   const ratio = before > 0 && after > 0 ? after / before : null;
@@ -42,12 +43,23 @@ export function trendFinding(shape: DataShape, w: Walk, say: Speaker): Finding |
   const { col } = w;
   const first = w.values[0];
   const last = w.values[n - 1];
-  const line = fitLine(w.values.map((_, i) => i), w.values);
+  const line = fitLine(w.along, w.values);
   if (!line) return null;
   const [from, to] = [nameOf(shape.x, w.rows[0]), nameOf(shape.x, w.rows[n - 1])];
   const [low, high] = extent(w.values);
   const focus = { series: [col.index], keys: [] };
   const middle = Math.abs(mean(w.values));
+  if (low === high) {
+    return {
+      id: `trend:${col.index}`,
+      title: t("{series} stayed at {value} from {from} to {to}", { series: seriesName(col), value: say.value(low, col), from, to }),
+      proof: t("Every value is the same."),
+      score: 58,
+      way: "flat",
+      focus,
+      notes: [],
+    };
+  }
   if (middle > 0 && (high - low) / middle < 0.06) {
     return {
       id: `trend:${col.index}`,
@@ -66,7 +78,7 @@ export function trendFinding(shape: DataShape, w: Walk, say: Speaker): Finding |
   const change = ratio !== null && !isPercent(col) ? (ratio > 1 ? "+" : "\u2212") + say.percent(Math.abs(ratio - 1)) : say.change(last - first, col);
   return {
     id: `trend:${col.index}`,
-    title: sayTrend(say, col, from, to, first, last),
+    title: sayTrend(say, seriesName(col), col, from, to, first, last),
     proof: t("From {first} to {last}. A straight line explains {percent} of the movement.", { first: say.value(first, col), last: say.value(last, col), percent: say.percent(line.r2) }),
     score: 40 + 40 * line.r2 * strength,
     ...wayOf(first, last),
@@ -80,14 +92,18 @@ export function stepFindings(shape: DataShape, w: Walk, say: Speaker): Finding[]
   const n = w.values.length;
   if (n < 4) return out;
   const { col } = w;
-  const steps = w.values.slice(1).map((v, i) => v - w.values[i]);
-  const usual = median(steps.map(Math.abs));
+  // Over a gap there is no telling when it happened, so only neighbours count.
+  const steps = w.values.slice(1).map((v, i) => (w.joined[i + 1] ? v - w.values[i] : 0));
+  const sizes = steps.flatMap((s, i) => (w.joined[i + 1] ? [Math.abs(s)] : []));
+  const usual = median(sizes);
   for (const up of [true, false]) {
     let at = -1;
     steps.forEach((s, i) => {
       if ((up ? s > 0 : s < 0) && (at < 0 || Math.abs(s) > Math.abs(steps[at]))) at = i;
     });
-    if (at < 0 || (usual > 0 && Math.abs(steps[at]) < usual * 2)) continue;
+    if (sizes.length < 3 || at < 0 || (usual > 0 && Math.abs(steps[at]) < usual * 2)) continue;
+    // 0.3 - 0.2 and 0.2 - 0.1 are the same step, whatever a computer makes of them.
+    if (steps.filter((s) => Math.abs(s - steps[at]) <= Math.abs(steps[at]) * 1e-9).length > 1) continue;
     const row = w.rows[at + 1];
     const vars = { category: nameOf(shape.x, row), change: say.change(steps[at], col) };
     const key = keyOf(shape.x, row);
@@ -97,13 +113,13 @@ export function stepFindings(shape: DataShape, w: Walk, say: Speaker): Finding[]
     out.push({
       id: `${up ? "jump" : "drop"}:${col.index}`,
       title: title[shape.when],
-      proof: t("{series} went from {before} to {after}. The usual step is {usual}.", { series: seriesName(col), before: say.value(w.values[at], col), after: say.value(w.values[at + 1], col), usual: say.value(usual, col, 1) }),
+      proof: t("{series} went from {before} to {after}. The usual step is {usual}.", { series: seriesName(col), before: say.value(w.values[at], col), after: say.value(w.values[at + 1], col), usual: say.distance(usual, col) }),
       score: 38 + 22 * Math.min(1, usual > 0 ? Math.abs(steps[at]) / usual / 8 : 1),
       focus: { series: [col.index], keys: [key] },
       notes: [pointNote(`${up ? "jump" : "drop"}:${col.index}`, key, col.index, vars.change)],
     });
   }
-  const run = longestRun(w.values);
+  const run = longestRun(w.values, w.joined);
   if (run && run.to - run.from >= 4 && (run.to - run.from) / (n - 1) >= 0.5) {
     const vars = { series: seriesName(col), from: nameOf(shape.x, w.rows[run.from]), to: nameOf(shape.x, w.rows[run.to]) };
     out.push({
@@ -125,7 +141,7 @@ export function peakFindings(shape: DataShape, w: Walk, say: Speaker): Finding[]
   if (low === high) return [];
   const middle = median(w.values);
   const { col } = w;
-  return [true, false].map((top) => {
+  return [true, false].filter((top) => often(w.values, top ? high : low) === 1).map((top) => {
     const value = top ? high : low;
     const row = w.rows[w.values.indexOf(value)];
     const key = keyOf(shape.x, row);
@@ -144,18 +160,42 @@ export function peakFindings(shape: DataShape, w: Walk, say: Speaker): Finding[]
   });
 }
 
+interface Place {
+  name: string;
+  keys: string[];
+  value: number;
+}
+
+/** The values from the largest to the smallest. Leeds in two rows is still one Leeds, and its numbers count together. */
+function placesFor(shape: DataShape, w: Walk): Place[] {
+  const all = w.rows.map((r, i): Place => ({ name: nameOf(shape.x, r), keys: [keyOf(shape.x, r)], value: w.values[i] }));
+  if (!shape.x?.doubles) return all.sort((a, b) => b.value - a.value);
+  const byName = new Map<string, Place>();
+  for (const place of all) {
+    const same = place.name.trim() ? byName.get(place.name) : undefined;
+    if (same) byName.set(place.name, { ...same, keys: [...same.keys, ...place.keys], value: same.value + place.value });
+    else byName.set(place.name.trim() ? place.name : place.keys[0], place);
+  }
+  return [...byName.values()].sort((a, b) => b.value - a.value);
+}
+
 /** Who leads, how much of the whole, and who trails. */
 export function rankFindings(shape: DataShape, w: Walk, say: Speaker, type: ChartSpec["type"]): Finding[] {
   const out: Finding[] = [];
-  const n = w.values.length;
+  const twice = shape.x?.doubles ?? false;
+  // A name with two scores has no place in a ranking, and there is nothing to add up.
+  if (w.values.length < 2 || (twice && !shape.additive)) return out;
+  const places = placesFor(shape, w);
+  const n = places.length;
   if (n < 2) return out;
-  const rank = w.values.map((_, i) => i).sort((a, b) => w.values[b] - w.values[a] || a - b);
-  const at = (i: number) => ({ value: w.values[rank[i]], name: nameOf(shape.x, w.rows[rank[i]]), key: keyOf(shape.x, w.rows[rank[i]]) });
-  const [top, second, bottom] = [at(0), at(1), at(n - 1)];
+  const [top, second] = places;
+  const bottom = places[n - 1];
   const { col } = w;
-  const one = (key: string): Focus => ({ series: [col.index], keys: [key] });
-  if (top.value > second.value) {
-    const lead = second.value > 0 ? top.value / second.value - 1 : 0;
+  const named = (...list: Place[]) => list.every((place) => place.name.trim() !== "");
+  const on = (...list: Place[]): Focus => ({ series: [col.index], keys: list.flatMap((place) => place.keys) });
+  if (top.value > second.value && !twice && named(top, second)) {
+    // One share against another is a matter of points: 30% is not half as much again as 20%.
+    const lead = second.value > 0 && !isPercent(col) ? top.value / second.value - 1 : 0;
     const ahead = { second: second.name, value: say.value(second.value, col), percent: say.percent(lead), times: say.times(lead + 1) };
     const proof =
       lead >= 1.05
@@ -172,60 +212,63 @@ export function rankFindings(shape: DataShape, w: Walk, say: Speaker, type: Char
       title: t("{category} came out on top with {value}", { category: top.name, value: say.value(top.value, col) }),
       proof,
       score: 50 + 22 * Math.min(1, lead),
-      focus: one(top.key),
+      focus: on(top),
       notes: [],
     });
   }
   const total = sum(w.values);
-  if (shape.additive && n >= 3 && total > 0) {
+  if (shape.additive && w.values.length >= 3 && total > 0) {
     const share = top.value / total;
     const round = type === "pie" || type === "donut";
-    out.push({
-      id: `share:${col.index}`,
-      title: t("{category} made up {percent} of the total", { category: top.name, percent: say.percent(share) }),
-      proof: t("{value} of {total}.", { value: say.value(top.value, col), total: say.value(total, col) }),
-      score: 36 + 46 * Math.min(1, share / 0.6) + (round ? 12 : 0),
-      much: share,
-      focus: one(top.key),
-      notes: [],
-    });
+    if (top.value > second.value && named(top)) {
+      out.push({
+        id: `share:${col.index}`,
+        title: t("{category} made up {percent} of the total", { category: top.name, percent: say.percent(share) }),
+        proof: t("{value} of {total}.", { value: say.value(top.value, col), total: say.value(total, col) }),
+        score: 36 + 46 * Math.min(1, share / 0.6) + (round ? 12 : 0),
+        much: share,
+        focus: on(top),
+        notes: [],
+      });
+    }
     let running = 0;
     for (let k = 1; k <= Math.floor(n / 2); k++) {
-      running += w.values[rank[k - 1]];
+      running += places[k - 1].value;
       const part = running / total;
-      if (k < 2 || part < 0.6) continue;
+      // Where the next one is just as large, "the top 2" would be a matter of luck.
+      if (k < 2 || part < 0.6 || places[k - 1].value === places[k].value) continue;
       out.push({
         id: `few:${col.index}`,
         title: t("The top {count} made up {percent} of the total", { count: k, percent: say.percent(part) }),
         proof: t("{value} of {total}.", { value: say.value(running, col), total: say.value(total, col) }),
         // Three of seven with 60% is nothing special. Two of twenty is.
         score: 28 + 90 * (part - k / n),
-        focus: { series: [col.index], keys: rank.slice(0, k).map((i) => keyOf(shape.x, w.rows[i])) },
+        focus: on(...places.slice(0, k)),
         notes: [],
       });
       break;
     }
-    if (n >= 4) {
-      const third = at(2);
-      if (third.value > 0 && top.value > second.value + third.value) {
+    if (n >= 4 && !twice) {
+      const third = places[2];
+      if (third.value > 0 && top.value > second.value + third.value && named(top, second, third)) {
         out.push({
           id: `together:${col.index}`,
           title: t("{first} beat {second} and {third} together", { first: top.name, second: second.name, third: third.name }),
           proof: t("{first} against {sum}.", { first: say.value(top.value, col), sum: say.value(second.value + third.value, col) }),
           score: 66,
-          focus: one(top.key),
+          focus: on(top),
           notes: [],
         });
       }
     }
   }
-  if (n >= 3 && bottom.value < at(n - 2).value) {
+  if (n >= 3 && !twice && named(bottom) && bottom.value < places[n - 2].value) {
     out.push({
       id: `last:${col.index}`,
       title: t("{category} came last with {value}", { category: bottom.name, value: say.value(bottom.value, col) }),
       proof: t("The middle value is {middle}.", { middle: say.value(median(w.values), col, 1) }),
       score: 26,
-      focus: one(bottom.key),
+      focus: on(bottom),
       notes: [],
     });
   }
@@ -234,9 +277,10 @@ export function rankFindings(shape: DataShape, w: Walk, say: Speaker, type: Char
 
 export function outlierFinding(shape: DataShape, w: Walk, say: Speaker): Finding | null {
   const found = findOutliers(w.values)[0];
-  if (!found) return null;
+  if (!found || often(w.values, w.values[found.index]) > 1) return null;
   const { col } = w;
   const row = w.rows[found.index];
+  if (nameOf(shape.x, row).trim() === "") return null;
   const key = keyOf(shape.x, row);
   const value = say.value(w.values[found.index], col);
   return {
@@ -250,21 +294,22 @@ export function outlierFinding(shape: DataShape, w: Walk, say: Speaker): Finding
   };
 }
 
-/** What a waterfall is about: the largest gain, the largest loss, and where it ended. */
-export function waterfallFindings(shape: DataShape, w: Walk, say: Speaker): Finding[] {
-  const steps = runningSteps(w.rows.map((r) => nameOf(shape.x, r)), w.values, false, "").filter((s, i) => !s.total && i > 0);
-  const { col } = w;
+/** What a waterfall is about: the largest gain and the largest loss. It runs down the table, whatever stands beside the numbers. */
+export function waterfallFindings(shape: DataShape, spec: ChartSpec, say: Speaker): Finding[] {
+  const [col] = shape.series;
+  const steps = runningSteps(shape.x?.raw ?? [], col.num, false, "", spec.sums, col.decimals).filter((s, i) => !s.total && i > 0);
   return [true, false].flatMap((up) => {
-    const best = steps.filter((s) => (up ? s.to > s.from : s.to < s.from)).sort((a, b) => Math.abs(b.to - b.from) - Math.abs(a.to - a.from))[0];
-    if (!best) return [];
-    const change = best.to - best.from;
+    const [best, next] = steps.filter((s) => (up ? s.to > s.from : s.to < s.from)).sort((a, b) => Math.abs(b.to - b.from) - Math.abs(a.to - a.from));
+    const category = best ? nameOf(shape.x, best.i) : "";
+    if (!best || category.trim() === "" || (next && col.num[next.i] === col.num[best.i])) return [];
+    const change = col.num[best.i] ?? 0;
     return [
       {
         id: `${up ? "added" : "took"}:${col.index}`,
-        title: up ? t("{category} added the most: {change}", { category: best.name, change: say.change(change, col) }) : t("{category} took away the most: {change}", { category: best.name, change: say.change(change, col) }),
+        title: up ? t("{category} added the most: {change}", { category, change: say.change(change, col) }) : t("{category} took away the most: {change}", { category, change: say.change(change, col) }),
         proof: t("It took the running total from {before} to {after}.", { before: say.value(best.from, col), after: say.value(best.to, col) }),
         score: 60 + (up ? 0 : 4),
-        focus: { series: [col.index], keys: [keyOf(shape.x, w.rows[best.i])] },
+        focus: { series: [col.index], keys: [keyOf(shape.x, best.i)] },
         notes: [],
       },
     ];
@@ -278,31 +323,43 @@ export function spreadFindings(ds: Dataset, shape: DataShape, say: Speaker): Fin
   const values = ascending(col.num.filter((v): v is number => v !== null));
   if (values.length < 8) return [];
   const [q1, q2, q3] = [0.25, 0.5, 0.75].map((share) => quantile(values, share));
+  // From one result to another, so that the sentence can be counted: between 47 and 62, and not between 47.25 and 61.5.
+  const low = values.find((v) => v >= q1) ?? q1;
+  const high = values.findLast((v) => v <= q3) ?? q3;
+  const part = values.filter((v) => v >= low && v <= high).length / values.length;
+  const half = part >= 0.45 && part <= 0.58;
   // Notes are typed values, so they are written the way the table writes its numbers.
   const typed = (v: number) => String(Number(v.toPrecision(12))).replace(".", ds.decimal === "comma" ? "," : ".");
   const focus = { series: [col.index], keys: [] };
+  const vars = { low: say.value(low, col), high: say.value(high, col), percent: say.percent(part) };
+  const id = `half:${col.index}`;
   const out: Finding[] = [
     {
-      id: `half:${col.index}`,
-      title: t("Half of the results fell between {low} and {high}", { low: say.value(q1, col), high: say.value(q3, col) }),
-      proof: t("The middle value is {middle}, from {count} results.", { middle: say.value(q2, col), count: values.length }),
+      id,
+      title:
+        low === high
+          ? t("{percent} of the results were exactly {value}", { percent: vars.percent, value: vars.low })
+          : half
+            ? t("Half of the results fell between {low} and {high}", vars)
+            : t("{percent} of the results fell between {low} and {high}", vars),
+      proof: t("The middle value is {middle}, from {count} results.", { middle: say.value(q2, col, 1), count: values.length }),
       score: 72,
       focus,
-      notes: [{ id: `half:${col.index}`, kind: "range", axis: "x", told: true, from: typed(q1), to: typed(q3), label: t("Middle half") }],
+      notes: low === high ? [{ id, kind: "line", axis: "x", told: true, value: typed(low), label: vars.percent }] : [{ id, kind: "range", axis: "x", told: true, from: typed(low), to: typed(high), label: half ? t("Middle half") : vars.percent }],
     },
   ];
   const average = mean(values);
   const spread = Math.sqrt(mean(values.map((v) => (v - average) ** 2)));
   if (spread > 0 && Math.abs(average - q2) / spread > 0.2) {
-    const vars = { mean: say.value(average, col, 1), middle: say.value(q2, col, 1) };
+    const both = { mean: say.value(average, col, 1), middle: say.value(q2, col, 1) };
     out.push({
       id: `skew:${col.index}`,
-      title: average > q2 ? t("A few high values pulled the average up to {mean}", vars) : t("A few low values pulled the average down to {mean}", vars),
-      proof: t("The middle value is {middle}.", vars),
+      title: average > q2 ? t("A few high values pulled the average up to {mean}", both) : t("A few low values pulled the average down to {mean}", both),
+      proof: t("The middle value is {middle}.", both),
       score: 66,
       way: average > q2 ? "up" : "down",
       focus,
-      notes: [{ id: `mean:${col.index}`, kind: "line", axis: "x", told: true, value: typed(average), label: t("Average {value}", { value: vars.mean }) }],
+      notes: [{ id: `mean:${col.index}`, kind: "line", axis: "x", told: true, value: typed(average), label: t("Average {value}", { value: both.mean }) }],
     });
   }
   return out;

@@ -1,7 +1,7 @@
 /** Pointing at a finished drawing: which mark lies under the pointer, what a click puts into focus, and where a note finds room. */
-import { keyOf } from "./findings/speak";
 import type { Mark, Pt, Rect, Scene } from "./render";
 import { covers } from "./render/placing";
+import { keyOf, namesOf } from "./rows";
 import { NUMERIC_X, type ChartSpec, type Dataset, type Focus } from "./types";
 
 function toSegment(p: Pt, a: Pt, b: Pt): number {
@@ -65,8 +65,8 @@ export function focusOf(marks: Mark[], spec: Pick<ChartSpec, "type" | "x" | "lab
   if (mark.row < 0) return null;
   const several = marks.some((other) => other.col !== mark.col);
   const numeric = NUMERIC_X.includes(spec.type) && (spec.x === null || ds.columns[spec.x]?.type !== "text");
-  const names = numeric ? spec.label : spec.x;
-  const key = numeric && names === null ? null : keyOf(names === null ? null : (ds.columns[names] ?? null), mark.row);
+  const names = namesOf(spec, ds);
+  const key = numeric && names === null ? null : keyOf(names, mark.row);
   const whole = several && (mark.shape.kind === "strip" || mark.shape.kind === "slab");
   if (whole || key === null) return several ? { series: [mark.col], keys: [] } : null;
   return { series: several ? [mark.col] : [], keys: [key] };

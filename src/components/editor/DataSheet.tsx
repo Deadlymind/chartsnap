@@ -106,7 +106,17 @@ export function DataSheet({ open, onOpen, onHeight, onFile, onPaste, book, onWor
                 { value: "comma", label: "1.234,5 (decimal comma)" },
               ]}
               onChange={(numberStyle) => change({ numberStyle })}
-              hint={data.numberStyle === "auto" ? `Detected: ${ds.decimal === "comma" ? "1.234,5 (decimal comma)" : "1,234.5 (decimal point)"}` : undefined}
+              hint={data.numberStyle === "auto" ? (ds.decimal === "comma" ? "Read with a decimal comma: 1.234,5" : "Read with a decimal point: 1,234.5") : undefined}
+            />
+            <Select
+              label="Dates such as 3/4/2025"
+              value={data.dateOrder ?? "auto"}
+              options={[
+                { value: "auto", label: "Detect automatically" },
+                { value: "dmy", label: "3 April (the day comes first)" },
+                { value: "mdy", label: "4 March (the month comes first)" },
+              ]}
+              onChange={(dateOrder) => change({ dateOrder })}
             />
           </div>
           <hr />

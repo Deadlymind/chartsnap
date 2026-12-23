@@ -1,8 +1,8 @@
-import { locale, t } from "@/i18n";
+import { locale, plural, t } from "@/i18n";
 import { stepDecimals } from "../format";
 import { colorCount, isCategorical } from "../palettes";
 import { chartTypeName, formatList, rowCount } from "../presentation";
-import { el, type Measure } from "../svg";
+import { el, truncate, type Measure } from "../svg";
 import { SINGLE_SERIES, type ChartSpec, type Dataset } from "../types";
 import { FONTS, fmtFull, inFull, makeCtx, prepare, type Prepared, type Scene, type Ctx } from "./context";
 import { emptyState } from "./frame";
@@ -55,6 +55,20 @@ function describe(c: Ctx, P: Prepared): string {
   return `${text} ${t("Highest: {high}. Lowest: {low}.", { high: name(high), low: name(low) })}`;
 }
 
+/** Names the cells that should be numbers and are none. The chart has a gap in their place. */
+function warnOfWords(c: Ctx, P: Prepared): void {
+  const { spec, ds } = c;
+  const plotted = [...P.series.map((s) => s.col.index), ...(spec.type === "bubble" && spec.size !== null ? [spec.size] : [])];
+  const odd = ds.unread.filter((cell) => plotted.includes(cell.col));
+  if (odd.length === 0) return;
+  const vars = { cell: truncate(odd[0].text, 24, 1, 400, (text) => text.length), column: ds.columns[odd[0].col].name };
+  c.warnings.push(
+    odd.length === 1
+      ? t("“{cell}” in “{column}” is not a number, so the chart leaves it out.", vars)
+      : plural(odd.length, "{count} cell is not a number and is left out, such as “{cell}” in “{column}”.", "{count} cells are not numbers and are left out, such as “{cell}” in “{column}”.", vars),
+  );
+}
+
 function draw(c: Ctx, P: Prepared): Scene["table"] | null {
   const { type } = c.spec;
   if (c.ds.rowCount === 0) emptyState(c, c.ds.totalRows > 0 ? t("Every row is filtered out. Loosen the filters to see the chart.") : t("Paste or type some data to see your chart."));
@@ -71,6 +85,7 @@ function draw(c: Ctx, P: Prepared): Scene["table"] | null {
     const bins = drawHistogram(c, P);
     if (!bins) return null;
     const { name, col } = P.series[0];
+    if (bins.single) return { head: [name, t("Count")], rows: bins.counts.map((count, i) => [fmtFull(c, bins.edges[0] + (i + 0.5) * bins.step, col), String(count)]) };
     // Bin edges can be finer than the data (1.5 between whole numbers).
     const edge = { ...col, decimals: Math.max(col.decimals, stepDecimals(bins.step)) };
     return {
@@ -86,9 +101,10 @@ export function buildScene(ds: Dataset, spec: ChartSpec, measure: Measure): Scen
   const c = makeCtx(ds, spec, measure);
   const { type } = spec;
   const P = prepare(c, SORTABLE.includes(type));
+  warnOfWords(c, P);
   const table = draw(c, P) ?? {
     head: [P.xName, ...P.series.map((s) => s.name)],
-    rows: P.categories.map((name, i) => [name, ...P.series.map((s) => fmtFull(c, s.values[i], s.col))]),
+    rows: P.categories.map((_, i) => [inFull(P, i), ...P.series.map((s) => fmtFull(c, s.values[i], s.col))]),
   };
 
   const separate = isCategorical(spec) && !c.spot && !SINGLE_SERIES.includes(type) && type !== "heatmap" && type !== "slope";
@@ -119,5 +135,5 @@ export function buildScene(ds: Dataset, spec: ChartSpec, measure: Measure): Scen
       ...c.out,
     ],
   );
-  return { width: c.W, height: c.H, svg, hits: c.hits, marks: c.marks, axis: c.axis, title: c.title, notes: c.notes, plot: c.plot, trends: c.trends, series: P.series.map(({ col, name, color }) => ({ col: col.index, name, color })), warnings: c.warnings, table, summary };
+  return { width: c.W, height: c.H, svg, hits: c.hits, marks: c.marks, axis: c.axis, title: c.title, notes: c.notes, plot: c.plot, dual: c.dual, trends: c.trends, series: P.series.map(({ col, name, color }) => ({ col: col.index, name, color })), warnings: c.warnings, table, summary };
 }

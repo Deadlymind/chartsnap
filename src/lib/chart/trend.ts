@@ -1,7 +1,7 @@
 import { t } from "@/i18n";
 import { rhythm } from "./dates";
-import { formatValue } from "./format";
-import { extent, fitLine, movingAverage, type Line } from "./stats";
+import { decimalMark, fitText, formatValue } from "./format";
+import { fitLine, movingAverage, type Line } from "./stats";
 import type { ChartSpec, NumberFormat } from "./types";
 
 /** What a trend line says, in words short enough for the chart and exact enough for a report. */
@@ -21,7 +21,7 @@ export function digits(v: number, nf: NumberFormat): string {
   const size = Math.abs(v);
   const decimals = size === 0 || size >= 1000 ? 0 : size >= 100 ? 1 : Math.min(8, 2 - Math.floor(Math.log10(size)));
   const text = formatValue(v, { ...nf, decimals: "auto" }, { decimals, compact: false });
-  const mark = nf.separators === "1,234.5" || nf.separators === "1234.5" ? "." : ",";
+  const mark = decimalMark(nf);
   return text.includes(mark) ? text.replace(/0+$/, "").replace(/[.,]$/, "") : text;
 }
 
@@ -42,19 +42,19 @@ export function trendOf(spec: Pick<ChartSpec, "trend" | "window" | "number">, ki
   if (known.length < 3) return null;
   // Dates in milliseconds are far from zero, so the fit runs on steps from the first one.
   const pace = kind === "date" ? rhythm([...xs].sort((a, b) => a - b)) : null;
-  const [origin] = extent(xs);
-  const at = (x: number) => (pace ? (x - origin) / pace.ms : x);
+  const at = (x: number) => (pace ? pace.since(x) : x);
   const line = fitLine(known.map((i) => at(xs[i])), known.map((i) => ys[i] as number));
   if (!line) return null;
   const change = (line.slope > 0 ? "+" : "") + digits(line.slope, nf);
-  const r2 = formatValue(line.r2, { ...nf, decimals: "auto" }, { decimals: 2, compact: false });
   const sign = line.intercept < 0 ? "\u2212" : "+";
-  const equation = `y = ${digits(line.slope, nf)}x ${sign} ${digits(Math.abs(line.intercept), nf)}`;
+  const equation = line.flat ? `y = ${digits(line.intercept, nf)}` : `y = ${digits(line.slope, nf)}x ${sign} ${digits(Math.abs(line.intercept), nf)}`;
+  // Without any movement there is nothing that a line could explain.
+  const fit = line.flat ? "" : `, R\u00b2 ${fitText(line.r2, nf)}`;
   return {
     values: xs.map((x) => line.intercept + line.slope * at(x)),
-    text: `${kind === "number" ? equation : pace ? pace.per(change) : t("{change} per step", { change })}, R\u00b2 ${r2}`,
-    equation: `${equation}, R\u00b2 ${r2}`,
-    meaning: kind === "number" ? "" : pace ? t("x counts from the first date.") : t("x counts the rows from 1."),
+    text: (kind === "number" ? equation : pace ? pace.per(change) : t("{change} per step", { change })) + fit,
+    equation: equation + fit,
+    meaning: kind === "number" || line.flat ? "" : pace ? pace.counts : t("x counts the places along the axis from 1."),
     line,
   };
 }

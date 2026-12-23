@@ -34,6 +34,8 @@ export interface Line {
   r: number;
   /** Share of the movement that the line explains. */
   r2: number;
+  /** Every value is the same, so there is no movement to explain. */
+  flat: boolean;
   n: number;
 }
 
@@ -54,18 +56,23 @@ export function fitLine(xs: number[], ys: number[]): Line | null {
     syy += dy * dy;
   }
   if (sxx === 0) return null;
+  // The average of three times 0.1 is not quite 0.1, so equal values are compared and not measured.
+  const flat = ys.slice(0, n).every((y) => y === ys[0]);
+  if (flat) return { slope: 0, intercept: ys[0], r: 0, r2: 0, flat, n };
   const slope = sxy / sxx;
-  const r = syy === 0 ? 0 : sxy / Math.sqrt(sxx * syy);
-  return { slope, intercept: my - slope * mx, r, r2: r * r, n };
+  const r = sxy / Math.sqrt(sxx * syy);
+  return { slope, intercept: my - slope * mx, r, r2: r * r, flat, n };
 }
 
-/** The average of each value and the ones before it. Starts once the window is full; gaps are left out. */
+/** The average of each value and the ones before it, always of as many as were asked for. Gaps are stepped over. */
 export function movingAverage(values: (number | null)[], window: number): (number | null)[] {
   const size = Math.max(1, Math.round(window));
-  return values.map((_, i) => {
-    if (i < size - 1) return null;
-    const part = values.slice(i - size + 1, i + 1).filter((v): v is number => v !== null);
-    return part.length > 0 && values[i] !== null ? mean(part) : null;
+  const last: number[] = [];
+  return values.map((v) => {
+    if (v === null) return null;
+    last.push(v);
+    if (last.length > size) last.shift();
+    return last.length === size ? mean(last) : null;
   });
 }
 
@@ -125,12 +132,12 @@ export function isScale(values: (number | null)[]): boolean {
   return step !== 0 && known.every((v, i) => i === 0 || Math.abs(v - known[i - 1] - step) <= Math.abs(step) * 1e-6);
 }
 
-/** The longest stretch that only goes one way. `from` and `to` are indices. */
-export function longestRun(values: number[]): { from: number; to: number; up: boolean } | null {
+/** The longest stretch that only goes one way. `from` and `to` are indices. `joined` says which values come right after the one before them. */
+export function longestRun(values: number[], joined?: boolean[]): { from: number; to: number; up: boolean } | null {
   let best: { from: number; to: number; up: boolean } | null = null;
   let from = 0;
   for (let i = 1; i < values.length; i++) {
-    const way = Math.sign(values[i] - values[i - 1]);
+    const way = joined && !joined[i] ? 0 : Math.sign(values[i] - values[i - 1]);
     const before = i - 1 > from ? Math.sign(values[i - 1] - values[i - 2]) : way;
     if (way === 0 || way !== before) from = way === 0 ? i : i - 1;
     if (way !== 0 && (!best || i - from > best.to - best.from)) best = { from, to: i, up: way > 0 };

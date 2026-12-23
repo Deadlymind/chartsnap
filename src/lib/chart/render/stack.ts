@@ -1,11 +1,15 @@
+import { t } from "@/i18n";
+import { formatList } from "../presentation";
 import type { StackMode } from "../types";
-import type { Prepared } from "./context";
+import { fmtShare, inFocus, inFull, type Ctx, type Prepared } from "./context";
 
 export interface Stacked {
   from: number[][];
   to: number[][];
   /** Each value as a share of its category total, for 100% stacks. */
   share: (number | null)[][];
+  /** Decimals of the shares: none, unless eight equal parts of 13% would make 104%. */
+  decimals: number;
 }
 
 /** Stacks the chosen series: positives pile up from zero, negatives pile down. */
@@ -34,7 +38,27 @@ export function stackSeries(P: Prepared, which: number[], mode: StackMode): Stac
       }
     }
   }
-  return { from, to, share };
+  const off = (i: number) => Math.abs(which.reduce((sum, s) => sum + Math.round(share[s][i] ?? 0), 0) - 100);
+  const decimals = P.categories.some((_, i) => which.some((s) => (share[s][i] ?? 0) > 0) && off(i) > 1) ? 1 : 0;
+  return { from, to, share, decimals };
+}
+
+/** The share of one segment, as it is printed. */
+export const shareText = (c: Ctx, st: Stacked, s: number, i: number) => fmtShare(c, st.share[s][i] ?? 0, c.spec.number.decimals === "auto" ? st.decimals : c.spec.number.decimals);
+
+/** A list of names in a sentence. After the first few it only counts them. */
+export function fewOf(names: string[]): string {
+  const most = names.length > 4 ? 3 : 4;
+  return formatList([...names.slice(0, most), ...(names.length > most ? [t("{count} more", { count: names.length - most })] : [])]);
+}
+
+/** Says where a stack is not complete. A blank cell can be a zero or a number that nobody knows. */
+export function warnOfHoles(c: Ctx, P: Prepared, which: number[], areas: boolean): void {
+  const known = (i: number) => which.filter((s) => P.series[s].values[i] !== null).length;
+  const places = P.rows.flatMap((row, i) => (row >= 0 && known(i) > 0 && known(i) < which.length ? [i] : []));
+  if (places.length === 0) return;
+  const names = fewOf(places.map((i) => inFull(P, i)));
+  c.warnings.push(areas ? t("A value is missing at {names}. The areas have a gap there.", { names }) : t("A value is missing at {names}. It counts as zero in the stack.", { names }));
 }
 
 export const hasNegative = (P: Prepared, which: number[]) => which.some((s) => P.series[s].values.some((v) => v !== null && v < 0));
@@ -47,10 +71,23 @@ export function isOuter(st: Stacked, later: number[], i: number, up: boolean): b
   });
 }
 
-/** Finds a category by the words somebody typed. */
-export function findCategory(P: Prepared, key: string): number {
-  const k = key.trim().toLowerCase();
-  return k === "" ? -1 : P.categories.findIndex((name) => name.trim().toLowerCase() === k);
+/** Finds the row that a note was put on: by its own id, or by its name as it stands in the table or on the page. */
+export function findCategory(P: Pick<Prepared, "ids" | "categories" | "rows" | "xCol">, key: string): number {
+  const plain = (word: string) => word.trim().toLowerCase();
+  const k = plain(key);
+  if (k === "") return -1;
+  const own = P.ids.indexOf(key);
+  if (own >= 0) return own;
+  const words = P.xCol?.keys;
+  return P.categories.findIndex((name, i) => plain(name) === k || (!!words && P.rows[i] >= 0 && plain(words[P.rows[i]]) === k));
+}
+
+/** The few bars that the headline is about. A bar whose note already says something needs no number on top. */
+export function crowned(c: Ctx, P: Prepared, which: number[]): { s: number; i: number }[] {
+  if (c.spec.labels !== "auto" || !c.spot?.keys) return [];
+  const lit = which.flatMap((s) => P.ids.flatMap((id, i) => (P.series[s].values[i] !== null && inFocus(c, P.series[s].col.index, id) ? [{ s, i }] : [])));
+  const noted = ({ s, i }: { s: number; i: number }) => c.spec.annotations.some((a) => a.kind === "point" && a.series === P.series[s].col.index && a.label.trim() !== "" && findCategory(P, a.category) === i);
+  return lit.length > 3 ? [] : lit.filter((one) => !noted(one));
 }
 
 /** The average of a series between two categories. */

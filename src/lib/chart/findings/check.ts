@@ -12,6 +12,9 @@ const DRIFT = 0.15;
 
 const mentions = (text: string, name: string) => name.trim() !== "" && new RegExp(`(?:^|[^\\p{L}\\p{N}])${name.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "iu").test(text);
 
+/** A headline speaks of January, whatever was added to tell its row from the one a year later. */
+const bare = (key: string) => key.replace(/ (?:\d{4}|\([^()]*\))$/, "");
+
 /** What a finding is about, without its words: which way it went, for which column and which rows. */
 function claimOf({ way = "", much = null, focus: { series, keys } }: Finding): Claim {
   return { way, much, series, keys: keys.length > 4 ? `${keys[0]} \u2026 ${keys[keys.length - 1]} ${keys.length}` : keys.join("\u001f") };
@@ -53,7 +56,7 @@ function backed(ds: Dataset, spec: ChartSpec, found: Finding[]): Set<string> {
 
 /** What to remember of the numbers for a headline that is written now. */
 export function factsOf(title: string, spec: ChartSpec, ds: Dataset, found: Finding[]): Facts {
-  const watched = found.filter((finding, i) => i < LEADING || (finding.focus.keys.length <= 2 && finding.focus.keys.some((key) => mentions(title, key))));
+  const watched = found.filter((finding, i) => i < LEADING || (finding.focus.keys.length <= 2 && finding.focus.keys.some((key) => mentions(title, bare(key)))));
   const own = figuresIn(title);
   const known = own.length > 0 ? backed(ds, spec, found) : null;
   return { view: viewOf(spec), sum: sumOf(ds, spec), said: Object.fromEntries(watched.map((finding) => [finding.id, claimOf(finding)])), figures: own.filter((figure) => known?.has(figure)) };

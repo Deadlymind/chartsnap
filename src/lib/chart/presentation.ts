@@ -1,7 +1,7 @@
 import { locale, plural, t } from "@/i18n";
 import { englishMonth } from "./calendar";
 import { MAX_COLS, MAX_ROWS, buildDataset, type Trimmed } from "./parse";
-import { CHART_TYPES, NUMERIC_X, SEEDED_FIELDS, uid, type Annotation, type ChartDoc, type ChartSpec, type DataState, type Dataset } from "./types";
+import { CHART_TYPES, SEEDED_FIELDS, uid, type Annotation, type ChartDoc, type ChartSpec, type DataState } from "./types";
 
 /** A number of things with the separators of the language: 5,000. */
 export const printCount = (count: number) => count.toLocaleString(locale() === "en" ? "en-GB" : locale(), { numberingSystem: "latn" });
@@ -85,25 +85,14 @@ export function annotationLabel(a: Annotation): string {
   return a.seeded ? t(text) : text;
 }
 
-export function presentSpec(spec: ChartSpec, ds: Dataset, lang = locale()): ChartSpec {
-  const numeric = NUMERIC_X.includes(spec.type) && !(spec.x !== null && ds.columns[spec.x]?.type === "text" && spec.type !== "histogram");
-  const col = ds.columns[(numeric ? spec.label : spec.x) ?? -1];
-  const category = (s: string) => col?.raw[col.keys?.indexOf(s) ?? -1] ?? s;
+/** The settings with the texts of a sample in the language of the page. Rows are still named as in the table. */
+export function presentSpec(spec: ChartSpec, lang = locale()): ChartSpec {
   return {
     ...spec,
-    focus: spec.focus && { ...spec.focus, keys: spec.focus.keys.map(category) },
     title: spec.seeded?.title ? sampleText(spec.title, lang) : spec.title,
     subtitle: spec.seeded?.subtitle ? sampleText(spec.subtitle, lang) : spec.subtitle,
     source: spec.seeded?.source ? sampleText(spec.source, lang) : spec.source,
-    annotations: spec.annotations.map((a): Annotation => {
-      const label = annotationLabel(a);
-      if (a.kind === "note") return { ...a, text: label };
-      if (a.kind === "point") return { ...a, label, category: category(a.category) };
-      if (a.kind === "mean") return { ...a, label, from: category(a.from), to: category(a.to) };
-      if (a.kind === "line") return { ...a, label, value: a.axis === "x" && !numeric ? category(a.value) : a.value };
-      if (a.axis === "x" && !numeric) return { ...a, label, from: category(a.from), to: category(a.to) };
-      return { ...a, label };
-    }),
+    annotations: spec.annotations.map((a): Annotation => (a.kind === "note" ? { ...a, text: annotationLabel(a) } : { ...a, label: annotationLabel(a) })),
   };
 }
 

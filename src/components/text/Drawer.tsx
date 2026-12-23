@@ -3,7 +3,7 @@ import { Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { asideOf, readKey, removeKeys, toast, writeKeys } from "@/kit";
 import { loadStyles, storeStyles, type HouseStyle } from "@/lib/chart/house";
-import { forgetCharts, loadSaved, storeSaved } from "@/lib/chart/storage";
+import { forgetCharts, loadSaved, putBack, storeSaved } from "@/lib/chart/storage";
 import type { ChartDoc } from "@/lib/chart/types";
 import { DRAFT } from "@/lib/site";
 
@@ -31,7 +31,8 @@ export function Drawer() {
   }, [refresh]);
 
   const clear = async () => {
-    if (!kept) return;
+    // Another tab may have put something away since this page was opened.
+    const gone = await look();
     forgetCharts();
     storeStyles([]);
     await removeKeys(DRAFTS).catch(() => undefined);
@@ -40,9 +41,12 @@ export function Drawer() {
       action: {
         label: "Undo",
         onClick: () => {
-          storeSaved(kept.charts);
-          storeStyles(kept.styles);
-          void writeKeys(DRAFTS.map((key, i) => [key, kept.drafts[i]] as const).filter(([, draft]) => draft))
+          // What has been saved in the meantime stays.
+          storeSaved(gone.charts.reduce(putBack, loadSaved()));
+          const styles = loadStyles();
+          storeStyles([...styles, ...gone.styles.filter((one) => !styles.some((style) => style.id === one.id))]);
+          void look()
+            .then(({ drafts }) => writeKeys(DRAFTS.map((key, i) => [key, gone.drafts[i]] as const).filter(([, draft], i) => draft && !drafts[i])))
             .catch(() => undefined)
             .then(refresh);
         },

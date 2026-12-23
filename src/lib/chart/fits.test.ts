@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { blankDoc, datasetOf, replaceData } from "./document";
+import { blankDoc, datasetOf, takeTable } from "./document";
 import { rankFits } from "./fits";
-import { parseDelimited } from "./parse";
+import { tableOf } from "./parse";
 import { SAMPLES, findSample, sampleDoc } from "./samples";
 import { switchType } from "./switch";
 import { CHART_TYPES, type ChartType } from "./types";
 
 const rank = (text: string) => {
-  const doc = replaceData(blankDoc(), parseDelimited(text));
+  const { doc } = takeTable(blankDoc(), tableOf(text));
   return rankFits(datasetOf(doc.data), doc.spec);
 };
 const best = (text: string) => rank(text)[0].type;

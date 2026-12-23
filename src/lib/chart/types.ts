@@ -1,4 +1,8 @@
 export type ColumnType = "number" | "date" | "text";
+/** The decimal mark: "dot" reads 1,234.5 and "comma" reads 1.234,5. */
+export type NumberStyle = "dot" | "comma";
+/** Which part of 03/04/2025 is the day. */
+export type DateOrder = "dmy" | "mdy";
 
 export type ChartType =
   | "column"
@@ -27,6 +31,12 @@ export interface RowFilter {
   value: string;
 }
 
+/** The habits of a place. */
+export interface Home {
+  style?: NumberStyle;
+  order?: DateOrder;
+}
+
 /** The raw grid the user edits, plus how to read it. */
 export interface DataState {
   /** Every cell as text. Row 0 is the header row when `hasHeader` is true. */
@@ -34,8 +44,11 @@ export interface DataState {
   /** Only built-in example cells remain marked. Editing or pasting clears the mark. */
   seeded?: boolean[][];
   hasHeader: boolean;
-  /** Decimal mark: "dot" reads 1,234.5 and "comma" reads 1.234,5. */
-  numberStyle: "auto" | "dot" | "comma";
+  numberStyle: "auto" | NumberStyle;
+  /** Missing in tables from before there was a choice. */
+  dateOrder?: "auto" | DateOrder;
+  /** How numbers and dates are written where the table came from. It decides what the table itself leaves open. */
+  home?: Home;
   /** Column type overrides, keyed by column index. */
   types: Record<number, ColumnType>;
   sort: { col: number; dir: "asc" | "desc" } | null;
@@ -51,6 +64,10 @@ export interface Column {
   raw: string[];
   /** Stable category keys when the displayed example text changes language. */
   keys?: string[];
+  /** What each row is called where it must not be mistaken: its name, or "Jan 2025" and "Jan (2)" where the name comes back. */
+  ids: string[];
+  /** Some names come back, and nothing in the table tells their rows apart. */
+  doubles?: boolean;
   /** Parsed numbers (null where empty or unreadable). Filled for every column. */
   num: (number | null)[];
   /** Parsed dates as UTC milliseconds. */
@@ -59,6 +76,15 @@ export interface Column {
   prefix: string;
   suffix: string;
   decimals: number;
+  /** Decimals of a number on the chart: two at most, or more when everything in the column is smaller than that. */
+  shown: number;
+}
+
+/** A cell in a column of numbers or dates that is neither empty nor one of them. */
+export interface Unread {
+  col: number;
+  row: number;
+  text: string;
 }
 
 export interface Dataset {
@@ -68,12 +94,16 @@ export interface Dataset {
   totalRows: number;
   /** Where each row stands in the table, counted from its first line. */
   at: number[];
-  decimal: "dot" | "comma";
+  decimal: NumberStyle;
   /** How 03/04/2025 is read, per column. Typed dates are read the same way. */
-  dateOrder: ("dmy" | "mdy")[];
+  dateOrder: DateOrder[];
+  /** A number and a date that could be read in two ways, as long as nobody has decided. */
+  open: { number: string | null; date: { text: string; col: number } | null };
+  /** Cells that could not be read, in the rows that are used. */
+  unread: Unread[];
 }
 
-export type Separators = "1,234.5" | "1.234,5" | "1 234,5" | "1234.5";
+export type Separators = "1,234.5" | "1.234,5" | "1 234,5" | "1 234.5" | "1\u2019234.5" | "12,34,567.8" | "1234.5";
 
 export interface NumberFormat {
   decimals: number | "auto";
@@ -155,8 +185,8 @@ export interface ChartSpec {
   series: number[];
   /** Combo charts: the series drawn as lines. */
   lineSeries: number[];
-  /** Combo charts: lines get their own axis on the right. */
-  secondAxis: boolean;
+  /** Combo charts: lines have an axis of their own at the right, share the one of the bars, or do what their numbers need. */
+  lineAxis: "auto" | "own" | "shared";
   /** Bubble charts: the column that sets bubble area. */
   size: number | null;
   /** Scatter and bubble: the column used to name each point. */
@@ -186,6 +216,8 @@ export interface ChartSpec {
   cut?: true;
   /** Waterfall: close with a bar for the total. */
   closing: boolean;
+  /** Waterfall: whether rows that hold the sum of those above them are totals, or one more step each. */
+  sums: "auto" | "on" | "off";
   /** Small multiples: panels across, 0 for automatic. */
   across: number;
   /** Small multiples: every panel shares one value axis. */
@@ -247,6 +279,8 @@ export interface ChartSpec {
 }
 
 export interface ChartDoc {
+  /** The worksheet that the table came from, while its workbook is open. */
+  sheet?: { book: string; at: number };
   id: string;
   name: string;
   seededName?: boolean;
@@ -297,7 +331,7 @@ export function defaultSpec(): ChartSpec {
     x: null,
     series: [],
     lineSeries: [],
-    secondAxis: true,
+    lineAxis: "auto",
     size: null,
     label: null,
     stack: "none",
@@ -314,6 +348,7 @@ export function defaultSpec(): ChartSpec {
     equation: true,
     barShare: 0.72,
     closing: true,
+    sums: "auto",
     across: 0,
     sameScale: true,
     panel: "auto",

@@ -1,19 +1,25 @@
 /** Every change that touches a chart and its table together, as plain functions from one document to the next. */
+import { t } from "@/i18n";
+import { homeOf, separatorsOf } from "../home";
 import { NO_FACTS, moveFacts } from "./findings/check";
-import { buildDataset, detectHeader, importGrid, suggestMapping, transposeCells } from "./parse";
+import { decimalMark } from "./format";
+import { separatorsIn } from "./numbers";
+import { buildDataset, detectHeader, suggestMapping, transposeCells, type Trimmed } from "./parse";
+import { arrive } from "./tidy";
 import { defaultSpec, uid, type Annotation, type ChartDoc, type ChartSpec, type DataState, type Dataset, type Story } from "./types";
 
 /** The chart writes its own headline, colours it and draws the evidence. */
 export const AUTO_STORY: Story = { id: "auto", title: true, color: true, mark: true };
 
 export function blankDoc(): ChartDoc {
+  const spec = defaultSpec();
   return {
     id: uid(),
     name: "Untitled chart",
     seededName: true,
     updatedAt: Date.now(),
-    data: { seeded: [[true, true]], cells: [["Category", "Value"], ["", ""], ["", ""], ["", ""], ["", ""]], hasHeader: true, numberStyle: "auto", types: {}, sort: null, filters: [] },
-    spec: { ...defaultSpec(), x: 0, series: [1], story: AUTO_STORY },
+    data: { seeded: [[true, true]], cells: [["Category", "Value"], ["", ""], ["", ""], ["", ""], ["", ""]], hasHeader: true, numberStyle: "auto", dateOrder: "auto", home: homeOf(), types: {}, sort: null, filters: [] },
+    spec: { ...spec, x: 0, series: [1], story: AUTO_STORY, number: { ...spec.number, separators: separatorsOf() } },
   };
 }
 
@@ -138,47 +144,65 @@ export function writeCells(data: DataState, row: number, col: number, block: str
   return { ...data, cells, seeded };
 }
 
+/** A chart with a new table, and what was done with that table on the way in. */
+export interface Taken {
+  doc: ChartDoc;
+  said: string[];
+}
+
 /**
  * Starts over with another table. The look of the chart stays, and so do words that somebody wrote.
  * Everything that belonged to the old numbers goes, and everything that came with a sample.
  */
-export function replaceData(doc: ChartDoc, rows: string[][], name?: string): ChartDoc {
-  const data = importGrid(rows);
-  const parsed = buildDataset(data);
-  const mapping = suggestMapping(parsed);
+export function takeTable(doc: ChartDoc, table: Pick<Trimmed, "rows" | "semicolons">, name?: string): Taken {
+  const { data, ds, mapping, title, source, said } = arrive(table, homeOf());
   const { spec } = doc;
-  // Charts made from 1.234,5 data print their numbers the same way.
-  const separators = parsed.decimal === "comma" ? "1.234,5" : spec.number.separators === "1.234,5" ? "1,234.5" : spec.number.separators;
   const base = defaultSpec();
   const lent = spec.seeded ?? {};
   const fresh = lent.title || !!spec.story || !spec.title.trim();
+  const kept = { subtitle: lent.subtitle ? "" : spec.subtitle.trim(), source: lent.source ? "" : spec.source.trim() };
+  // A chart prints its numbers the way the table writes them. Without a hint, the marks of the visitor's place do,
+  // unless somebody chose others with the same decimal mark.
+  const here = separatorsOf();
+  const same = decimalMark({ separators: here }) === decimalMark(spec.number);
+  const separators = separatorsIn(data.cells, ds.decimal) ?? (same && !lent.number ? spec.number.separators : here);
+  const edges = [
+    title && (kept.subtitle ? t("The line above the table was left out: {text}", { text: title }) : t("The line above the table is now the subtitle.")),
+    source && (kept.source ? t("The line below the table was left out: {text}", { text: source }) : t("The line below the table is now the source.")),
+  ].filter((text) => text !== "");
   return {
-    ...doc,
-    name: name ?? (doc.seededName ? "Untitled chart" : doc.name),
-    seededName: name === undefined && doc.seededName,
-    copies: name === undefined && !doc.seededName ? doc.copies : undefined,
-    data,
-    spec: {
-      ...spec,
-      ...mapping,
-      ...(fresh ? { story: AUTO_STORY, title: "", checked: undefined } : { checked: NO_FACTS }),
-      subtitle: lent.subtitle ? "" : spec.subtitle,
-      source: lent.source ? "" : spec.source,
-      palette: lent.palette ? base.palette : spec.palette,
-      seeded: undefined,
-      alt: "",
-      number: { ...(lent.number ? base.number : spec.number), separators },
-      colors: {},
-      focus: null,
-      annotations: [],
-      sort: "none",
-      stack: "none",
-      trend: "none",
-      axisMin: null,
-      axisMax: null,
-      xTitle: "",
-      yTitle: "",
-      y2Title: "",
+    said: [...edges, ...said],
+    doc: {
+      ...doc,
+      name: name ?? (doc.seededName ? "Untitled chart" : doc.name),
+      seededName: name === undefined && doc.seededName,
+      copies: name === undefined && !doc.seededName ? doc.copies : undefined,
+      sheet: undefined,
+      data,
+      spec: {
+        ...spec,
+        ...mapping,
+        ...(fresh ? { story: AUTO_STORY, title: "", checked: undefined } : { checked: NO_FACTS }),
+        subtitle: kept.subtitle || title,
+        source: kept.source || source,
+        palette: lent.palette ? base.palette : spec.palette,
+        seeded: undefined,
+        alt: "",
+        number: { ...(lent.number ? base.number : spec.number), separators },
+        colors: {},
+        focus: null,
+        annotations: [],
+        sort: "none",
+        stack: "none",
+        trend: "none",
+        lineAxis: "auto",
+        sums: "auto",
+        axisMin: null,
+        axisMax: null,
+        xTitle: "",
+        yTitle: "",
+        y2Title: "",
+      },
     },
   };
 }
@@ -186,7 +210,7 @@ export function replaceData(doc: ChartDoc, rows: string[][], name?: string): Cha
 /** Swaps rows and columns. */
 export function transposeDoc(doc: ChartDoc): ChartDoc {
   const cells = transposeCells(doc.data.cells);
-  const data: DataState = { cells, seeded: doc.data.seeded && transposeCells(doc.data.seeded, false), hasHeader: detectHeader(cells) || doc.data.hasHeader, numberStyle: doc.data.numberStyle, types: {}, sort: null, filters: [] };
+  const data: DataState = { cells, seeded: doc.data.seeded && transposeCells(doc.data.seeded, false), hasHeader: detectHeader(cells) || doc.data.hasHeader, numberStyle: doc.data.numberStyle, dateOrder: doc.data.dateOrder, home: doc.data.home, types: {}, sort: null, filters: [] };
   const mapping = suggestMapping(buildDataset(data));
   return { ...doc, data, spec: { ...doc.spec, ...mapping, type: doc.spec.type, colors: {}, focus: null, annotations: [] } };
 }

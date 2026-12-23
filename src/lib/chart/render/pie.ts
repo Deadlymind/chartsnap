@@ -1,19 +1,17 @@
 import { t } from "@/i18n";
-import { formatValue, honestShare } from "../format";
+import { shareDecimals } from "../format";
 import { seriesColors } from "../palettes";
 import { el, truncate, type SvgNode } from "../svg";
 import { annotate } from "./annotate";
-import { addHit, fmtData, fmtFull, label, layer, type Ctx, type Prepared } from "./context";
+import { addHit, fmtData, fmtFull, fmtShare, inFull, label, layer, printed, type Ctx, type Prepared } from "./context";
 import { SIDE_LEGEND, emptyState, frame, type LegendItem } from "./frame";
 import { r2 } from "./shapes";
 
-function percentText(c: Ctx, share: number): string {
-  const { pct, decimals } = honestShare(share, share >= 10 || Math.abs(share - Math.round(share)) < 0.05 ? 0 : 1);
-  return formatValue(pct, { ...c.spec.number, decimals: "auto" }, { decimals, compact: false, suffix: "%" });
-}
-
 interface Slice {
   name: string;
+  /** The name where it must not be mistaken for that of another row. */
+  full: string;
+  id: string;
   /** Place of the row in the data, or -1 for the slice that collects the small ones. */
   row: number;
   value: number;
@@ -26,7 +24,7 @@ export function drawPie(c: Ctx, P: Prepared): void {
   const donut = spec.type === "donut";
   const { col } = series;
 
-  let slices: Slice[] = P.categories.map((name, i) => ({ name, row: P.rows[i], value: series.values[i] ?? 0 })).filter((s) => s.value > 0);
+  let slices: Slice[] = printed(P).map((name, i) => ({ name, full: inFull(P, i), id: P.ids[i], row: P.rows[i], value: series.values[i] ?? 0 })).filter((s) => s.value > 0);
   if (slices.length === 0) {
     emptyState(c, t('A pie needs positive numbers, and "{name}" has none.', { name: series.name }));
     return;
@@ -37,7 +35,7 @@ export function drawPie(c: Ctx, P: Prepared): void {
   if (slices.length > 9) {
     const keep = new Set([...slices].sort((a, b) => b.value - a.value).slice(0, 8));
     const rest = slices.filter((s) => !keep.has(s));
-    slices = [...slices.filter((s) => keep.has(s)), { name: t("Other"), row: -1, value: rest.reduce((sum, s) => sum + s.value, 0) }];
+    slices = [...slices.filter((s) => keep.has(s)), { name: t("Other"), full: t("Other"), id: "\u0000other", row: -1, value: rest.reduce((sum, s) => sum + s.value, 0) }];
     c.warnings.push(t('The {count} smallest slices were combined into "Other". A bar chart shows many categories more clearly.', { count: rest.length }));
   }
   const total = slices.reduce((sum, s) => sum + s.value, 0);
@@ -45,14 +43,15 @@ export function drawPie(c: Ctx, P: Prepared): void {
   const palette = seriesColors(spec, Math.max(1, few.length));
   const keys = c.spot?.keys ?? null;
   const colors = slices.map((s, i) => {
-    if (keys) return keys.has(s.name) ? c.accent : c.quiet;
+    if (keys) return keys.has(s.id) ? c.accent : c.quiet;
     return s.row < 0 ? c.quiet : palette[spec.steady ? few.indexOf(s.row) : i];
   });
   const pcts = slices.map((s) => (s.value / total) * 100);
 
-  const pctTexts = pcts.map((p) => percentText(c, p));
+  const decimals = shareDecimals(pcts);
+  const pctTexts = pcts.map((p) => fmtShare(c, p, decimals));
   const lay = (labelsOn: boolean) => {
-    const items: LegendItem[] = slices.map((s, i) => ({ label: labelsOn ? s.name : `${s.name}  ${pctTexts[i]}`, color: colors[i], shape: "square", strong: !!keys?.has(s.name) }));
+    const items: LegendItem[] = slices.map((s, i) => ({ label: labelsOn ? s.name : `${s.name}  ${pctTexts[i]}`, color: colors[i], shape: "square", strong: !!keys?.has(s.id) }));
     // Beside the circle only when no name has to be cut for it.
     const fits = c.W > c.H * 1.15 && items.every((item) => c.measure(item.label, fs, item.strong ? 700 : 400) <= (c.W - c.pad * 2) * SIDE_LEGEND);
     const pos = spec.legend === "auto" ? (labelsOn ? "none" : fits ? "right" : "bottom") : spec.legend;
@@ -84,7 +83,7 @@ export function drawPie(c: Ctx, P: Prepared): void {
     mids.push(angle + sweep / 2);
     angle += sweep;
     const hit = addHit(c, {
-      title: s.name,
+      title: s.full,
       rows: [
         { label: series.name, value: fmtFull(c, s.value, col), color: colors[i] },
         { label: t("Share"), value: pctTexts[i] },
@@ -127,7 +126,7 @@ export function drawPie(c: Ctx, P: Prepared): void {
         const x = cx + side * Math.max(Math.abs(Math.cos(mids[i])) * (R + fs * 1.1), clear);
         words.push(el("path", { d: `M${r2(edge.x)} ${r2(edge.y)}L${r2(x)} ${r2(y)}`, fill: "none", stroke: c.ink.axis, "stroke-width": c.hair }));
         const tx = x + side * fs * 0.35;
-        const near = !keys || keys.has(slices[i].name);
+        const near = !keys || keys.has(slices[i].id);
         const weight = near ? 600 : 400;
         const pctW = c.measure(pctTexts[i], fs, weight);
         const space = c.measure(" ", fs) + fs * 0.15;

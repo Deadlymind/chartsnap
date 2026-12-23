@@ -6,6 +6,7 @@ import { annotate } from "./annotate";
 import { countsWhole, scaleFor, softZero } from "./axis";
 import { addHit, addMark, fmtFull, fmtTick, inFull, label, layer, printed, toneOf, unitOf, type Ctx, type Prepared } from "./context";
 import { frame } from "./frame";
+import { alongX, sideBySide } from "./places";
 import { bar, clamp, curve, type Pt, type Rect } from "./shapes";
 
 /** Panels across, so that each stays wider than it is high. */
@@ -27,8 +28,11 @@ function panelsAcross(count: number, w: number, h: number, wish: number): number
 }
 
 /** One small chart for each series, all drawn alike so that they can be compared at a glance. */
-export function drawMultiples(c: Ctx, P: Prepared): void {
+export function drawMultiples(c: Ctx, input: Prepared): void {
   const { spec, fs } = c;
+  const ordered = input.xKind !== "text" || labelsInOrder(input.xCol?.keys ?? input.categories);
+  const line = spec.panel === "line" || (spec.panel === "auto" && ordered && input.categories.length > 2);
+  const { P, xs } = line ? alongX(c, input) : { P: sideBySide(c, input), xs: null };
   const fr = frame(c, { items: [], pos: "none" });
   const area = fr.plot;
   const count = P.series.length;
@@ -39,8 +43,6 @@ export function drawMultiples(c: Ctx, P: Prepared): void {
   const gapY = fs * 1.5;
   const panelW = (area.w - gapX * (across - 1)) / across;
   const panelH = (area.h - gapY * (down - 1)) / down;
-  const ordered = P.xKind !== "text" || labelsInOrder(P.xCol?.keys ?? P.categories);
-  const line = spec.panel === "line" || (spec.panel === "auto" && ordered && n > 2);
   const units = P.series.map((s) => unitOf(c, s.col));
   const alike = units.every((u) => u.prefix === units[0].prefix && u.suffix === units[0].suffix);
   const same = spec.sameScale && alike;
@@ -52,11 +54,7 @@ export function drawMultiples(c: Ctx, P: Prepared): void {
   const marks: SvgNode[] = [];
   const words: SvgNode[] = [];
   const targets: SvgNode[] = [];
-  const order = P.categories.map((_, i) => i);
-  const xs = P.xNum;
-  const continuous = line && spec.xScale === "auto" && (P.xKind === "date" || P.xKind === "number") && n >= 2 && xs.every((v) => v !== null) && xs.some((v) => v !== xs[0]);
-  if (continuous) order.sort((a, b) => (xs[a] as number) - (xs[b] as number) || a - b);
-  const names = printed({ categories: order.map((i) => P.categories[i]), xNum: order.map((i) => xs[i]), xKind: P.xKind });
+  const names = printed(P);
 
   P.series.forEach((series, s) => {
     const x0 = area.x + (s % across) * (panelW + gapX);
@@ -80,12 +78,10 @@ export function drawMultiples(c: Ctx, P: Prepared): void {
     const gutter = Math.max(...scale.ticks.map((v) => c.measure(fmtTick(c, v, scale, unit), fs * 0.86))) + fs * 0.8;
     const inner = { x: plot.x + gutter, w: Math.max(12, plot.w - gutter - (line ? fs * 0.5 : 0)) };
     const band = inner.w / Math.max(1, n);
-    const [x1, x2] = continuous ? [xs[order[0]] as number, xs[order[n - 1]] as number] : [0, 1];
-    const cx = (k: number) => (line ? (continuous ? inner.x + (((xs[order[k]] as number) - x1) / (x2 - x1)) * inner.w : n === 1 ? inner.x + inner.w / 2 : inner.x + (k / (n - 1)) * inner.w) : inner.x + band * (k + 0.5));
+    const cx = (k: number) => (!line ? inner.x + band * (k + 0.5) : xs ? inner.x + ((xs[k] - xs[0]) / (xs[n - 1] - xs[0])) * inner.w : n === 1 ? inner.x + inner.w / 2 : inner.x + (k / (n - 1)) * inner.w);
     const pathOf = (values: (number | null)[]): Pt[][] => {
       const runs: Pt[][] = [[]];
-      order.forEach((i, k) => {
-        const v = values[i];
+      values.forEach((v, k) => {
         if (v === null) runs.push([]);
         else runs[runs.length - 1].push({ x: cx(k), y: py(clamp(v, scale.min, scale.max)) });
       });
@@ -100,28 +96,28 @@ export function drawMultiples(c: Ctx, P: Prepared): void {
         if (run.length > 1) marks.push(el("path", { d: curve(run, spec.smooth), fill: "none", stroke: color, "stroke-width": c.lineW * 0.95, "stroke-linejoin": "round", "stroke-linecap": spec.round ? "round" : "butt" }));
       }
     }
-    order.forEach((i, k) => {
-      const v = series.values[i];
+    series.values.forEach((v, k) => {
+      if (P.rows[k] < 0) return;
       if (v !== null) {
         const tip = { x: cx(k), y: py(clamp(v, scale.min, scale.max)) };
-        const fill = line ? color : toneOf(c, P, s, P.categories[i]);
+        const fill = line ? color : toneOf(c, P, s, P.ids[k]);
         if (line) {
           const mid = (j: number): Pt[] => {
-            const o = j < 0 || j >= n ? null : series.values[order[j]];
+            const o = j < 0 || j >= n ? null : series.values[j];
             return o === null ? [] : [{ x: (cx(j) + tip.x) / 2, y: (py(o) + tip.y) / 2 }];
           };
-          addMark(c, P, s, i, fill, { kind: "strip", pts: [...mid(k - 1), tip, ...mid(k + 1)], width: c.lineW }, tip);
+          addMark(c, P, s, k, fill, { kind: "strip", pts: [...mid(k - 1), tip, ...mid(k + 1)], width: c.lineW }, tip);
         } else {
           const w = Math.max(1, Math.min(band * 0.76, c.base * 6));
           const box = { x: tip.x - w / 2, y: Math.min(tip.y, zero), w, h: Math.abs(tip.y - zero) };
           marks.push(bar(box.x, box.y, box.w, box.h, spec.round ? c.base * 0.25 : 0, v >= 0 ? "top" : "bottom", { fill }));
-          addMark(c, P, s, i, fill, { kind: "box", ...box }, tip);
+          addMark(c, P, s, k, fill, { kind: "box", ...box }, tip);
         }
       }
       const half = line ? inner.w / Math.max(1, n - 1) / 2 : band / 2;
       const hit = addHit(c, {
-        title: inFull(P, i),
-        rows: P.series.length <= 6 && same ? P.series.map((other, o) => ({ label: other.name, value: fmtFull(c, other.values[i], other.col), color: o === s ? color : undefined })) : [{ label: series.name, value: fmtFull(c, v, series.col), color }],
+        title: inFull(P, k),
+        rows: P.series.length <= 6 && same ? P.series.map((other, o) => ({ label: other.name, value: fmtFull(c, other.values[k], other.col), color: o === s ? color : undefined })) : [{ label: series.name, value: fmtFull(c, v, series.col), color }],
         guide: { x: line ? cx(k) : cx(k) - half, y: plot.y, w: line ? 0 : half * 2, h: plot.h },
       });
       targets.push(el("rect", { x: cx(k) - half, y: plot.y, width: half * 2, height: plot.h, fill: "#000000", "fill-opacity": 0, "data-h": hit, "data-hit": 1 }));

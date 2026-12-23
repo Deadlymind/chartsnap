@@ -5,8 +5,14 @@ const SEPARATORS: Record<Separators, [string, string]> = {
   "1,234.5": [",", "."],
   "1.234,5": [".", ","],
   "1 234,5": ["\u202f", ","],
+  "1 234.5": ["\u202f", "."],
+  "1\u2019234.5": ["\u2019", "."],
+  "12,34,567.8": [",", "."],
   "1234.5": ["", "."],
 };
+
+/** The mark between a whole number and its parts. */
+export const decimalMark = (nf: Pick<NumberFormat, "separators">) => (SEPARATORS[nf.separators] ?? SEPARATORS["1,234.5"])[1];
 
 export interface FormatOptions {
   /** Decimals to use when the format says "auto". */
@@ -73,7 +79,9 @@ export function formatValue(v: number, nf: NumberFormat, opts: FormatOptions): s
     }
   }
   const [whole, frac] = fixed.split(".");
-  const grouped = T ? whole.replace(/\B(?=(\d{3})+(?!\d))/g, T) : whole;
+  // Lakhs and crores are grouped in pairs before the last three.
+  const groups = nf.separators === "12,34,567.8" ? /\B(?=(\d{2})*\d{3}(?!\d))/g : /\B(?=(\d{3})+(?!\d))/g;
+  const grouped = T ? whole.replace(groups, T) : whole;
   const sign = v < 0 && Number(fixed) !== 0 ? "\u2212" : "";
   return `${sign}${opts.prefix ?? ""}${grouped}${frac ? D + frac : ""}${suffix}${opts.suffix ?? ""}`;
 }
@@ -156,9 +164,24 @@ export function niceScaleFixed(min: number, max: number, intervals: number): Sca
 
 /** A share as it is printed, in percent: 99.7 is not all of it, and a crumb is not nothing. `usual` holds for everything between. */
 export function honestShare(pct: number, usual: number): { pct: number; decimals: number } {
-  if (pct > 99.5 && pct < 100) return { pct: Math.min(pct, 99.9), decimals: 1 };
-  if (pct > 0 && pct < 0.05) return { pct, decimals: Math.min(4, Math.ceil(-Math.log10(pct))) };
+  if (pct < 100 && Number(pct.toFixed(usual)) >= 100) return { pct: Math.min(pct, 99.9), decimals: Math.max(1, usual) };
+  if (pct > 0 && Number(pct.toFixed(usual)) === 0) return { pct, decimals: Math.min(4, Math.ceil(-Math.log10(pct))) };
   return { pct, decimals: usual };
+}
+
+/** Decimals for shares of one whole that are read together: one where only that adds up to 100, otherwise none. */
+export function shareDecimals(shares: number[]): number {
+  const adds = (size: number) => shares.reduce((sum, share) => sum + Math.round(share * size), 0) === 100 * size;
+  return !adds(1) && adds(10) ? 1 : 0;
+}
+
+/** How well a line fits, from -1 to 1. It only says 1 when it is exact. */
+export function fitText(r: number, nf: NumberFormat): string {
+  const size = Math.abs(r);
+  let decimals = 2;
+  while (size < 1 - 1e-9 && decimals < 4 && Number(size.toFixed(decimals)) === 1) decimals++;
+  const shown = size < 1 - 1e-9 ? Math.min(size, 0.9999) : 1;
+  return formatValue(Math.sign(r) * shown, { ...nf, decimals: "auto" }, { decimals, compact: false });
 }
 
 /** How many decimals a tick step needs (0.25 needs 2). */

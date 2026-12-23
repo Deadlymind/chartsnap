@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { blankDoc, datasetOf, dropColumn, dropRow, healSpec, insertColumn, insertRow, replaceData, transposeDoc, writeCells } from "./document";
+import { blankDoc, datasetOf, dropColumn, dropRow, healSpec, insertColumn, insertRow, takeTable, transposeDoc, writeCells } from "./document";
 import { asKind, bestSample, exampleThumb, isKind } from "./examples";
-import { parseDelimited } from "./parse";
+import { tableOf } from "./parse";
 import { editSpec } from "./presentation";
 import { SAMPLES, findSample, sampleDoc } from "./samples";
 import { CHART_TYPES, type ChartDoc } from "./types";
@@ -11,7 +11,7 @@ const sample = (id: string): ChartDoc => {
   if (!found) throw new Error(`No sample ${id}.`);
   return sampleDoc(found);
 };
-const boats = parseDelimited("Boat\tCrew\nGull\t4\nHeron\t6\nTern\t2");
+const boats = tableOf("Boat\tCrew\nGull\t4\nHeron\t6\nTern\t2");
 
 describe("columns", () => {
   const doc: ChartDoc = (() => {
@@ -53,7 +53,7 @@ describe("columns", () => {
 
 describe("rows and cells", () => {
   it("grow the table when a paste reaches over its edge", () => {
-    const { data } = replaceData(blankDoc(), boats);
+    const { data } = takeTable(blankDoc(), boats).doc;
     const next = writeCells(data, 3, 1, [["9", "blue"], ["7", "red"]]);
     expect(next.cells).toHaveLength(5);
     expect(next.cells[3]).toEqual(["Tern", "9", "blue"]);
@@ -70,7 +70,7 @@ describe("rows and cells", () => {
   });
 
   it("turn around and back", () => {
-    const doc = replaceData(blankDoc(), parseDelimited("Boat\tCrew\tKnots\nGull\t4\t12\nHeron\t6\t9"));
+    const { doc } = takeTable(blankDoc(), tableOf("Boat\tCrew\tKnots\nGull\t4\t12\nHeron\t6\t9"));
     const turned = transposeDoc(doc);
     expect(turned.data.cells).toEqual([["Boat", "Gull", "Heron"], ["Crew", "4", "6"], ["Knots", "12", "9"]]);
     expect(transposeDoc(turned).data.cells).toEqual(doc.data.cells);
@@ -79,7 +79,7 @@ describe("rows and cells", () => {
 
 describe("another table", () => {
   it("leaves nothing of the sample behind", () => {
-    const { name, seededName, spec } = replaceData(sample("tickets"), boats);
+    const { name, seededName, spec } = takeTable(sample("tickets"), boats).doc;
     expect([name, seededName]).toEqual(["Untitled chart", true]);
     expect([spec.title, spec.subtitle, spec.source, spec.palette]).toEqual(["", "", "", "desk"]);
     expect(spec.story?.id).toBe("auto");
@@ -89,19 +89,23 @@ describe("another table", () => {
   it("keeps what somebody wrote and chose", () => {
     const doc = sample("tickets");
     const own = { ...doc, name: "Harbour", seededName: false, spec: editSpec(doc.spec, { title: "Boats we know", source: "Harbour office", palette: "blues", font: "georgia" }) };
-    const { name, spec } = replaceData(own, boats);
+    const { name, spec } = takeTable(own, boats).doc;
     expect(name).toBe("Harbour");
     expect([spec.title, spec.subtitle, spec.source, spec.palette, spec.font]).toEqual(["Boats we know", "", "Harbour office", "blues", "georgia"]);
   });
 
   it("prints its numbers the way it writes them", () => {
-    expect(replaceData(blankDoc(), parseDelimited("Ort;Umsatz\nKiel;1.250,5\nBonn;980,2")).spec.number.separators).toBe("1.234,5");
-    expect(replaceData(sample("europe"), boats).spec.number.separators).toBe("1,234.5");
+    const marks = (doc: ChartDoc, text: string) => takeTable(doc, tableOf(text)).doc.spec.number.separators;
+    expect(marks(blankDoc(), "Ort;Umsatz\nKiel;1.250,5\nBonn;980,2")).toBe("1.234,5");
+    expect(marks(blankDoc(), "Lieu\tVentes\nLyon\t1 250,5\nLille\t12 980,2")).toBe("1 234,5");
+    expect(marks(blankDoc(), "Ort\tUmsatz\nBern\t1’250.50\nBiel\t12’980.20")).toBe("1\u2019234.5");
+    expect(marks(blankDoc(), "City\tSales\nPune\t12,34,567\nAgra\t1,20,000")).toBe("12,34,567.8");
+    expect(takeTable(sample("europe"), boats).doc.spec.number.separators).toBe("1,234.5");
   });
 });
 
 it("a chart whose columns are gone picks new ones", () => {
-  const doc = replaceData(blankDoc(), boats);
+  const { doc } = takeTable(blankDoc(), boats);
   const ds = datasetOf(doc.data);
   expect(healSpec({ ...doc.spec, x: 7, series: [9] }, ds)).toMatchObject({ x: 0, series: [1] });
   expect(healSpec(doc.spec, ds)).toBe(doc.spec);

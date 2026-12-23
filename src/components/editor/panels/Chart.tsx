@@ -1,18 +1,19 @@
 "use client";
 import { useMemo } from "react";
 import { t } from "@/i18n";
+import { labelsInOrder } from "@/lib/chart/calendar";
 import { withoutNotesOn } from "@/lib/chart/document";
-import { keyOf } from "@/lib/chart/findings/speak";
+import { decimalMark } from "@/lib/chart/format";
+import { keepsTime } from "@/lib/chart/gaps";
 import { accentColor } from "@/lib/chart/palettes";
+import { choicesOf, keyOf, namesOf, rowsOf } from "@/lib/chart/rows";
+import { sumsIn } from "@/lib/chart/steps";
 import { SINGLE_SERIES, type ChartSpec, type ChartType } from "@/lib/chart/types";
 import { Check, Choice, Colour, Group, NumberField, Select, Text, type Option } from "../../ui/fields";
 import { Slider } from "../../ui/Slider";
 import { useWork } from "../work";
 
 const is = (type: ChartType, ...list: ChartType[]) => list.includes(type);
-/** Categories offered in a list. More than this and nobody finds theirs. */
-const MOST = 400;
-
 /** Which columns are plotted, and how this kind of chart draws them. */
 export function ChartPanel() {
   const { ds, spec, told, lit, scene, set } = useWork();
@@ -33,6 +34,7 @@ export function ChartPanel() {
   const picked = chosen.filter((i) => spec.lineSeries.includes(i));
   const lines = picked.length > 0 || chosen.length < 2 ? picked : [chosen[chosen.length - 1]];
   const axes = !is(type, "pie", "donut", "heatmap");
+  const notation = decimalMark(spec.number) === "," ? "comma" : "dot";
 
   const toggle = (col: number, on: boolean) => {
     if (single) set({ series: [col, ...spec.series.filter((i) => i !== col)] });
@@ -40,15 +42,12 @@ export function ChartPanel() {
     else set({ series: chosen.filter((i) => i !== col), annotations: withoutNotesOn(spec, col) });
   };
 
-  const names = xy ? (spec.label === null ? null : (ds.columns[spec.label] ?? null)) : x;
-  const keys = useMemo(() => {
-    const seen = new Map<string, string>();
-    for (let row = 0; row < ds.rowCount && seen.size < MOST; row++) {
-      const key = keyOf(names, row);
-      if (key.trim() && !seen.has(key)) seen.set(key, names?.raw[row] ?? key);
-    }
-    return [...seen];
-  }, [ds, names]);
+  const names = namesOf(spec, ds);
+  const rows = useMemo(() => choicesOf(names, ds.rowCount, lit?.keys), [ds, names, lit]);
+  // Older charts know their rows by name only, and a name can stand for several of them.
+  const shown = useMemo(() => (lit ? rowsOf(names, ds.rowCount, lit.keys).map((row) => keyOf(names, row)) : []), [ds, names, lit]);
+  const sums = type === "waterfall" && plotted.length > 0 ? sumsIn(x?.raw ?? [], ds.columns[plotted[0]].num, spec.sums, ds.columns[plotted[0]].decimals) : null;
+  const spaced = x !== null && (is(type, "line", "area", "multiples") ? x.type !== "text" || labelsInOrder(x.keys ?? x.raw) : is(type, "column", "combo") && spec.sort === "none" && keepsTime(x));
   const highlight = (patch: Partial<NonNullable<ChartSpec["focus"]>>) => {
     const next = { series: lit?.series ?? [], keys: lit?.keys ?? [], ...patch };
     set({ focus: next.series.length + next.keys.length > 0 ? next : null, story: spec.story && (spec.story.title || spec.story.mark) ? { ...spec.story, color: false } : null });
@@ -176,7 +175,7 @@ export function ChartPanel() {
               <Check label="Show points" checked={spec.points} onChange={(points) => set({ points })} />
             </>
           ) : null}
-          {is(type, "line", "area") && x && x.type !== "text" ? (
+          {spaced ? (
             <Choice
               label="Spacing along X"
               hint="By value leaves gaps where dates or numbers are missing."
@@ -190,6 +189,7 @@ export function ChartPanel() {
           ) : null}
           {type === "histogram" ? <Slider label="Number of bins" hint="0 is automatic. Bin edges are rounded to tidy numbers." min={0} max={40} value={spec.bins} onChange={(bins) => set({ bins }, "bins")} /> : null}
           {type === "waterfall" ? <Check label="Close with a bar for the total" checked={spec.closing} onChange={(closing) => set({ closing })} /> : null}
+          {sums === null ? null : <Check label="Rows with the sum so far are totals" checked={sums} onChange={(on) => set({ sums: on ? "on" : "off" })} />}
           {type === "heatmap" ? <p className="hint">Pick a palette with one hue or two poles under Look to change the colour scale.</p> : null}
           {is(type, "pie", "donut") ? <p className="hint">Pies work best with up to six slices. With more than nine, the smallest are grouped as Other.</p> : null}
           {type === "slope" ? <p className="hint">Two columns are compared row by row. With more columns, the first and the last row are.</p> : null}
@@ -198,17 +198,17 @@ export function ChartPanel() {
 
       {axes ? (
         <Group title="Axes">
-          {type === "combo" ? <Check label="Second axis for lines" hint="Use when bars and lines have different units, such as money and percent." checked={spec.secondAxis} onChange={(secondAxis) => set({ secondAxis })} /> : null}
+          {type === "combo" ? <Check label="Second axis for lines" hint="Use when bars and lines have different units, such as money and percent." checked={scene.dual} onChange={(own) => set({ lineAxis: own ? "own" : "shared" })} /> : null}
           {is(type, "line", "scatter", "bubble", "combo", "multiples", "slope") ? <Check label="Start the value axis at zero" hint="Bars and areas always start at zero. Lines may zoom in on the change." checked={spec.zero} onChange={(zero) => set({ zero })} /> : null}
           {type === "histogram" ? null : (
             <>
-              <NumberField label="Axis from" placeholder="Automatic" value={spec.axisMin} onChange={(axisMin) => set({ axisMin }, "axis-min")} />
-              <NumberField label="Axis to" placeholder="Automatic" value={spec.axisMax} onChange={(axisMax) => set({ axisMax }, "axis-max")} />
+              <NumberField label="Axis from" placeholder="Automatic" notation={notation} value={spec.axisMin} onChange={(axisMin) => set({ axisMin }, "axis-min")} />
+              <NumberField label="Axis to" placeholder="Automatic" notation={notation} value={spec.axisMax} onChange={(axisMax) => set({ axisMax }, "axis-max")} />
             </>
           )}
           <Text wide label="X axis title" value={spec.xTitle} onChange={(xTitle) => set({ xTitle }, "x-title")} />
           <Text wide label="Y axis title" value={spec.yTitle} onChange={(yTitle) => set({ yTitle }, "y-title")} />
-          {type === "combo" && spec.secondAxis ? <Text wide label="Right axis title" value={spec.y2Title} onChange={(y2Title) => set({ y2Title }, "y2-title")} /> : null}
+          {type === "combo" && scene.dual ? <Text wide label="Right axis title" value={spec.y2Title} onChange={(y2Title) => set({ y2Title }, "y2-title")} /> : null}
         </Group>
       ) : null}
 
@@ -227,7 +227,11 @@ export function ChartPanel() {
           />
           {spec.trend === "average" ? <Slider label="Points in the average" min={2} max={Math.max(3, Math.min(52, ds.rowCount))} value={spec.window} onChange={(window) => set({ window }, "window")} /> : null}
           {spec.trend === "linear" ? <Check label="Print the equation on the chart" checked={spec.equation} onChange={(equation) => set({ equation })} /> : null}
-          {spec.trend !== "none" && scene.trends.length === 0 ? <p className="hint">A trend needs at least three points in a row.</p> : null}
+          {spec.trend === "none" || scene.trends.length > 0 || (spec.sort !== "none" && is(type, "column", "combo")) ? null : spec.trend === "average" ? (
+            <p className="hint">There are too few numbers for this average.</p>
+          ) : (
+            <p className="hint">A trend line needs at least three numbers.</p>
+          )}
           {scene.trends.length > 0 ? (
             <dl className="trends" data-wide="" translate="no">
               {scene.trends.map((trend) => (
@@ -269,9 +273,9 @@ export function ChartPanel() {
             <Select
               wide
               label={xy ? "Point" : "Category"}
-              value={lit?.keys.length === 1 ? `k${keys.findIndex(([key]) => key === lit.keys[0])}` : lit && lit.keys.length > 1 ? "several" : "all"}
-              options={[{ value: "all", label: xy ? "Every point" : "Every category" }, ...(lit && lit.keys.length > 1 ? [{ value: "several", label: "Several" }] : []), ...keys.map(([, label], i) => ({ value: `k${i}`, label, own: true }))]}
-              onChange={(value) => highlight({ keys: value.startsWith("k") ? [keys[Number(value.slice(1))][0]] : [] })}
+              value={shown.length === 1 ? `k${rows.findIndex(({ key }) => key === shown[0])}` : shown.length > 1 ? "several" : "all"}
+              options={[{ value: "all", label: xy ? "Every point" : "Every category" }, ...(shown.length > 1 ? [{ value: "several", label: "Several" }] : []), ...rows.map(({ label }, i) => ({ value: `k${i}`, label, own: true }))]}
+              onChange={(value) => highlight({ keys: value.startsWith("k") ? [rows[Number(value.slice(1))].key] : [] })}
             />
           )}
         </Group>

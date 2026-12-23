@@ -1,6 +1,7 @@
 import { t } from "@/i18n";
 import { formatValue, niceScale, niceStep, stepDecimals } from "../format";
-import { parseNumber } from "../parse";
+import { divisor } from "../gaps";
+import { parseNumber } from "../numbers";
 import { extent } from "../stats";
 import { el, truncate, type SvgNode } from "../svg";
 import { annotate } from "./annotate";
@@ -14,24 +15,46 @@ export interface Bins {
   edges: number[];
   counts: number[];
   step: number;
+  /** Each bar stands for one number: the faces of a die, half stars, marks from 1 to 6. */
+  single: boolean;
+}
+
+const tidy = (v: number) => Number(v.toPrecision(12));
+
+/** The widest step on which all the numbers lie: 1 for goals, 0.5 for half stars, 10 for rounded tens. 0 when there is none. */
+function spacing(values: number[], min: number): number {
+  for (let decimals = 0; decimals <= 4; decimals++) {
+    const size = 10 ** decimals;
+    if (values.every((v) => Math.abs(v * size - Math.round(v * size)) < 1e-6)) return tidy(values.reduce((all, v) => divisor(Math.round((v - min) * size), all), 0) / size || 1 / size);
+  }
+  return 0;
 }
 
 /** Sorts numbers into equal steps with round edges. */
-function binValues(values: number[], requested: number): Bins {
+export function binValues(values: number[], requested: number): Bins {
   const [min, max] = extent(values);
-  if (min === max) return { edges: [min - 0.5, min + 0.5], counts: [values.length], step: 0.5 };
+  const grid = spacing(values, min) || (min === max ? 1 : 0);
+  // A few numbers that come back again and again are counted one by one. A bar from 5 to 6 would throw two of them together.
+  const faces = grid > 0 ? Math.round((max - min) / grid) + 1 : 0;
+  if (faces > 0 && (requested > 0 ? requested >= faces : faces <= 12)) {
+    const counts = new Array<number>(faces).fill(0);
+    for (const v of values) counts[Math.round((v - min) / grid)] += 1;
+    return { edges: Array.from({ length: faces + 1 }, (_, i) => tidy(min + (i - 0.5) * grid)), counts, step: grid, single: true };
+  }
   const k = requested > 0 ? requested : clamp(Math.ceil(Math.log2(values.length)) + 1, 5, 30);
   const step = niceStep((max - min) / k, values.every(Number.isInteger));
   const start = Math.floor(min / step + 1e-9) * step;
+  // The highest value belongs into the last bar, unless that would make it stand for far more numbers than the others.
+  const closed = step >= grid * 5 * (1 - 1e-9);
   const edges: number[] = [];
   for (let i = 0; i < 200; i++) {
-    const e = Number((start + i * step).toPrecision(12));
+    const e = tidy(start + i * step);
     edges.push(e);
-    if (e > max || (e === max && i > 0)) break;
+    if (e > max || (closed && e === max && i > 0)) break;
   }
   const counts = new Array<number>(edges.length - 1).fill(0);
   for (const v of values) counts[Math.min(counts.length - 1, Math.floor((v - start) / step + 1e-9))] += 1;
-  return { edges, counts, step };
+  return { edges, counts, step, single: false };
 }
 
 /** How one number is distributed: a bar for each step, its height the count. */
@@ -59,7 +82,10 @@ export function drawHistogram(c: Ctx, P: Prepared): Bins | null {
   const yTitle = spec.yTitle.trim() || t("Count");
   const xTitle = spec.xTitle.trim() || series.name;
   const labelBars = spec.labels === "on" || (spec.labels === "auto" && k <= 14);
-  const bare = on && labelBars && spec.grid === "auto" && !spec.yTitle.trim();
+  const gap = c.hair * 2;
+  // Bars that carry all their numbers need neither grid nor scale.
+  const roomy = bins.counts.every((count) => count === 0 || c.measure(String(count), fs, 600) <= Math.max(1, plot.w / k - gap) + gap);
+  const bare = on && labelBars && roomy && spec.grid === "auto" && !spec.yTitle.trim();
   const yScale = niceScale(0, extent(bins.counts)[1], clamp(Math.round((plot.h - fs * 5) / (c.base * 3.4)), 2, 8), true);
   const yTicks = yScale.ticks.map((v) => (bare ? "" : fmtTick(c, v, yScale, NO_UNIT)));
   const left = bare ? 0 : gutter(c, yTicks, yTitle);
@@ -83,7 +109,9 @@ export function drawHistogram(c: Ctx, P: Prepared): Bins | null {
   const grid = [...axis.grid];
   const axes = [...axis.words];
   let lastRight = -Infinity;
-  for (const edge of bins.edges) {
+  // Under a bar for one number stands that number, otherwise the borders between the bars have theirs.
+  const places = bins.single ? bins.counts.map((_, i) => tidy(bins.edges[0] + (i + 0.5) * bins.step)) : bins.edges;
+  for (const edge of places) {
     const text = edgeText(edge);
     const w = c.measure(text, fs);
     const x = px(edge);
@@ -96,7 +124,6 @@ export function drawHistogram(c: Ctx, P: Prepared): Bins | null {
   }
   axes.push(label(c, truncate(xTitle, plot.w, fs, 400, c.measure), on ? plot.x + plot.w : plot.x + plot.w / 2, plot.y + plot.h + fs * 2 + fs * 1.1, { anchor: on ? "end" : "middle" }));
 
-  const gap = c.hair * 2;
   bins.counts.forEach((count, i) => {
     const a = px(bins.edges[i]);
     const b = px(bins.edges[i + 1]);
@@ -112,9 +139,10 @@ export function drawHistogram(c: Ctx, P: Prepared): Bins | null {
       words.push(label(c, text, (a + b) / 2, y - fs * 0.45, { anchor: "middle", weight: 600, fill: c.ink.ink }));
       take(c, text, (a + b) / 2, y - fs * 0.45, { anchor: "middle", weight: 600 });
     }
-    const last = i === k - 1;
+    const last = i === k - 1 && extent(values)[1] === bins.edges[k];
+    const range = { from: edgeText(bins.edges[i]), to: edgeText(bins.edges[i + 1]) };
     const hit = addHit(c, {
-      title: t(last ? "{from} to {to}" : "{from} to under {to}", { from: edgeText(bins.edges[i]), to: edgeText(bins.edges[i + 1]) }),
+      title: bins.single ? edgeText(places[i]) : last ? t("{from} to {to}", range) : t("{from} to under {to}", range),
       rows: [{ label: t("Count"), value: text, color: fill }],
       guide: { x: a, y: plot.y, w: b - a, h: plot.h },
     });

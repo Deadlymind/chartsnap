@@ -1,7 +1,8 @@
-import { locale, t } from "@/i18n";
+import { locale, plural, t } from "@/i18n";
 import { spellAll } from "../calendar";
 import { dateNames } from "../dates";
 import { formatValue, honestShare } from "../format";
+import { tailOf } from "../rows";
 import type { DataShape } from "../shape";
 import type { Annotation, ChartSpec, Column, Focus } from "../types";
 
@@ -30,15 +31,22 @@ export interface Walk {
   col: Column;
   rows: number[];
   values: number[];
+  /** Where each value stands along the axis, for fitting a line. */
+  along: number[];
+  /** True for a value that comes right after the one before it, with nothing missing in between. */
+  joined: boolean[];
 }
 
 export interface Speaker {
   value: (v: number, col: Column, extra?: number) => string;
+  /** "+89", or "+10 points" between two percentages. */
   change: (v: number, col: Column) => string;
+  /** The same as a distance, without a sign. */
+  distance: (v: number, col: Column) => string;
   percent: (share: number) => string;
   times: (ratio: number) => string;
-  /** A difference between two percentages. */
-  points: (v: number) => string;
+  /** A difference between two percentages: the number to print, and the one that decides between point and points. */
+  points: (v: number) => { points: string; count: number };
 }
 
 const printLocale = () => (locale() === "en" ? "en-GB" : locale());
@@ -48,44 +56,76 @@ export function speaker(spec: ChartSpec): Speaker {
   const nf = { ...spec.number, compact: "off" as const };
   const unit = (col: Column) => (nf.prefix || nf.suffix ? { prefix: nf.prefix, suffix: nf.suffix } : { prefix: col.prefix, suffix: col.suffix });
   const value = (v: number, col: Column, extra = 0) => {
-    const decimals = Math.min(3, Math.min(2, col.decimals) + extra);
+    const decimals = Math.min(8, col.shown + extra);
     const rounded = Number(v.toFixed(decimals));
     return formatValue(v, nf, { decimals: Number.isInteger(rounded) ? 0 : decimals, compact: Math.abs(v) >= 1e6, ...unit(col) });
   };
   const local = (v: number, options: Intl.NumberFormatOptions) => v.toLocaleString(printLocale(), { ...options, numberingSystem: "latn" });
+  const points = (v: number) => {
+    // Half a point stays half a point, and a hundredth of one is still not nothing.
+    const decimals = v === 0 ? 0 : Math.min(8, Math.max(1, -Math.floor(Math.log10(Math.abs(v)))));
+    const count = Number(Math.abs(v).toFixed(decimals));
+    return { points: local(count, { maximumFractionDigits: decimals }), count };
+  };
+  const inPoints = (v: number, sign: string) => {
+    const { points: text, count } = points(v);
+    return plural(count, "{change} point", "{change} points", { change: sign + text });
+  };
   return {
     value,
-    change: (v, col) => (v > 0 ? "+" : "") + value(v, col),
+    change: (v, col) => (isPercent(col) ? inPoints(v, v > 0 ? "+" : v < 0 ? "\u2212" : "") : (v > 0 ? "+" : "") + value(v, col)),
+    distance: (v, col) => {
+      if (isPercent(col)) return inPoints(v, "");
+      const size = Math.abs(v);
+      // As many decimals as it takes to be more than a zero.
+      return value(size, col, size === 0 || size >= 10 ? 0 : Math.max(col.shown > 0 ? 0 : 1, 1 - Math.floor(Math.log10(size)) - col.shown));
+    },
     percent: (share) => {
       const { pct, decimals } = honestShare(Math.abs(share) * 100, Math.abs(share) < 0.02 ? 1 : 0);
       return local((Math.sign(share) * pct) / 100, { style: "percent", maximumFractionDigits: decimals });
     },
     times: (ratio) => local(ratio, { maximumFractionDigits: ratio < 10 ? 1 : 0 }),
-    points: (v) => local(v, { maximumFractionDigits: 1 }),
+    points,
   };
 }
 
-/** The name of a category as the data knows it. It survives a change of language. */
-export const keyOf = (x: Column | null, row: number) => (x ? (x.keys?.[row] ?? x.raw[row]) : String(row + 1));
 const spoken = new WeakMap<Column, { lang: string; names: string[] }>();
 
-/** The name of a category in a sentence: "March" for Mar, "6 January" for 2025-01-06. */
+/** What tells a row from others with its name, unless that is only a number: nobody sees "(2)" on the chart. */
+function saidTail(x: Column, row: number): string {
+  const tail = tailOf(x, row);
+  return x.doubles && /^ \(\d+\)$/.test(tail) ? "" : tail;
+}
+
+/** The name of a category in a sentence: "March" for Mar, "6 January" for 2025-01-06, "March 2025" where there is a March in every year. */
 export function nameOf(x: Column | null, row: number): string {
   if (!x) return String(row + 1);
   let said = spoken.get(x);
-  if (said?.lang !== locale()) spoken.set(x, (said = { lang: locale(), names: spellAll(x.type === "date" ? dateNames(x.raw, x.time, "sentence") : x.raw) }));
+  if (said?.lang !== locale()) {
+    const tails = x.raw.map((_, i) => saidTail(x, i));
+    const years = tails.every((tail) => !tail.startsWith(" ("));
+    const names = x.type === "date" ? dateNames(x.raw, x.time, "sentence") : x.raw;
+    const spelled = spellAll(years ? names.map((name, i) => name + tails[i]) : names);
+    spoken.set(x, (said = { lang: locale(), names: years ? spelled : spelled.map((name, i) => name + tails[i]) }));
+  }
   return said.names[row];
 }
+
 /** The name of a series in a sentence, without the unit in brackets. */
 export const seriesName = (col: Column) => col.name.replace(/\s*[([][^)\]]*[)\]]\s*$/, "") || col.name;
 
 /** Shares grow by points: from 20% to 30% is ten points, not half as much again. */
 export const isPercent = (col: Column) => col.suffix.trim() === "%";
 
-export const walk = (shape: DataShape, col: Column): Walk => {
-  const rows = shape.order.filter((r) => col.num[r] !== null && nameOf(shape.x, r).trim() !== "");
-  return { col, rows, values: rows.map((r) => col.num[r] as number) };
-};
+/** The values of a series with their places. A row without a date is left out where the dates lead, and counted where only its number matters. */
+export function walk(shape: DataShape, col: Column, every = false): Walk {
+  const rows = shape.order.filter((r) => col.num[r] !== null && (every || shape.along[r] !== null));
+  const step = (i: number) => shape.steps[rows[i]] ?? NaN;
+  return { col, rows, values: rows.map((r) => col.num[r] as number), along: rows.map((r) => shape.along[r] ?? 0), joined: rows.map((_, i) => i > 0 && step(i) - step(i - 1) === 1) };
+}
+
+/** How many times a value comes up. A record that is held twice is nobody's record. */
+export const often = (values: number[], value: number) => values.filter((v) => v === value).length;
 
 export const pointNote = (id: string, category: string, series: number, label: string): Annotation => ({ id, kind: "point", category, series, label, told: true });
 
@@ -109,7 +149,12 @@ export const wayOf = (from: number, to: number): Pick<Finding, "way" | "much"> =
 /** From one level to another after a turning point. */
 export function sayShift(say: Speaker, col: Column, category: string, before: number, after: number): string {
   const vars = { series: seriesName(col), category };
-  if (isPercent(col)) return after > before ? t("{series} rose {points} points after {category}", { ...vars, points: say.points(after - before) }) : t("{series} fell {points} points after {category}", { ...vars, points: say.points(before - after) });
+  if (isPercent(col)) {
+    const { points, count } = say.points(after - before);
+    return after > before
+      ? plural(count, "{series} rose {points} point after {category}", "{series} rose {points} points after {category}", { ...vars, points })
+      : plural(count, "{series} fell {points} point after {category}", "{series} fell {points} points after {category}", { ...vars, points });
+  }
   const ratio = before > 0 && after > 0 ? after / before : null;
   if (ratio === null) return after > before ? t("{series} moved up after {category}", vars) : t("{series} moved down after {category}", vars);
   switch (leap(ratio)) {
@@ -135,9 +180,14 @@ export function sayShift(say: Speaker, col: Column, category: string, before: nu
 }
 
 /** From the first value to the last. */
-export function sayTrend(say: Speaker, col: Column, from: string, to: string, first: number, last: number): string {
-  const vars = { series: seriesName(col), from, to };
-  if (isPercent(col)) return last > first ? t("{series} rose {points} points from {from} to {to}", { ...vars, points: say.points(last - first) }) : t("{series} fell {points} points from {from} to {to}", { ...vars, points: say.points(first - last) });
+export function sayTrend(say: Speaker, series: string, col: Column, from: string, to: string, first: number, last: number): string {
+  const vars = { series, from, to };
+  if (isPercent(col)) {
+    const { points, count } = say.points(last - first);
+    return last > first
+      ? plural(count, "{series} rose {points} point from {from} to {to}", "{series} rose {points} points from {from} to {to}", { ...vars, points })
+      : plural(count, "{series} fell {points} point from {from} to {to}", "{series} fell {points} points from {from} to {to}", { ...vars, points });
+  }
   const ratio = first > 0 && last > 0 ? last / first : null;
   if (ratio === null) return last > first ? t("{series} rose by {change} from {from} to {to}", { ...vars, change: say.value(last - first, col) }) : t("{series} fell by {change} from {from} to {to}", { ...vars, change: say.value(first - last, col) });
   switch (leap(ratio)) {

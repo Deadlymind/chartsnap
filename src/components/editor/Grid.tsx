@@ -3,13 +3,14 @@ import { ChevronDown, Plus } from "lucide-react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent, type KeyboardEvent, type ReactNode } from "react";
 import { t } from "@/i18n";
 import { toast } from "@/kit";
-import { dropRow, insertColumn, insertRow, replaceData, widthOf, writeCells } from "@/lib/chart/document";
-import { MAX_COLS, MAX_ROWS, columnLetter, detectDelimiter, isBlank, parseDate, parseDelimited, parseNumber, trimGrid } from "@/lib/chart/parse";
-import { dataRows, leftOut, rowCount } from "@/lib/chart/presentation";
+import { dropRow, insertColumn, insertRow, takeTable, widthOf, writeCells } from "@/lib/chart/document";
+import { MAX_COLS, MAX_ROWS, columnLetter, detectDelimiter, isBlank, parseDate, parseDelimited, parseNumber, tableOf } from "@/lib/chart/parse";
+import { dataRows, rowCount } from "@/lib/chart/presentation";
 import { estimateWidth } from "@/lib/chart/svg";
 import type { Scene } from "@/lib/chart/render";
 import type { DataState, Dataset } from "@/lib/chart/types";
 import { Menu } from "../ui/Menu";
+import { arrived } from "../arrived";
 import { ColumnMenu } from "./ColumnMenu";
 import { useWork } from "./work";
 
@@ -221,10 +222,10 @@ export function Grid({ lit }: { lit: { row: number } | null }) {
       const { cells: old, hasHeader: headed } = latest.current.data;
       const empty = old.slice(headed ? 1 : 0).every((line) => line.every((cell) => cell.trim() === ""));
       if (empty || (row === 0 && col === 0)) {
-        const table = trimGrid(block);
-        const next = replaceData(latest.current, table.rows);
-        edit(() => next);
-        toast.success(t("Pasted {rows}", { rows: dataRows(next.data) }), { description: leftOut(table) });
+        const table = tableOf(text);
+        const next = takeTable(latest.current, table);
+        edit(() => next.doc);
+        arrived(t("Pasted {rows}", { rows: dataRows(next.doc.data) }), table, next.said);
         return;
       }
       const fits = block.slice(0, MAX_ROWS + body - row).map((line) => line.slice(0, MAX_COLS - col));

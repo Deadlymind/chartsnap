@@ -12,6 +12,7 @@ import { HeadlineCheck } from "./HeadlineCheck";
 import { HeadlineField } from "./HeadlineField";
 import { NoteGrips } from "./NoteGrips";
 import { SideField } from "./SideField";
+import { TableCheck } from "./TableCheck";
 import { useWork } from "./work";
 
 /** Rows of the table view that are drawn at once. */
@@ -179,6 +180,7 @@ export function Stage({ writing, onWriting, onRow, onNote, onPaste, onFile, onSa
         </div>
       )}
       <div className="stage-foot">
+        <TableCheck />
         <HeadlineCheck />
         {empty ? null : (
           <>
