@@ -4,6 +4,10 @@
 
 A free online chart maker that turns pasted or uploaded data into clean, exportable charts, entirely in the browser. There is no backend, database, authentication, analytics or paid API: data is parsed, drawn and exported on the user's device.
 
+## Two designs
+
+Two designs of this app live at the same address: the classic one, which visitors see first, and the new one. The button in the header changes between them, and a cookie remembers the choice. This branch holds the classic design; the new one is in the branch [`new-design`](https://github.com/Deadlymind/chartsnap/tree/new-design). `.github/workflows/publish.yml` builds both and publishes them together, and `src/design/` explains how the change works.
+
 ## Features
 
 - **Data in**: paste cells from Excel, Google Sheets or Numbers (tabs, commas, semicolons and pipes are detected), open CSV, TSV, TXT, `.xlsx`, `.xlsm`, `.xls` or `.ods` files up to 25 MB, pick a worksheet, or type into the editable grid.

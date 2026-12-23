@@ -371,7 +371,7 @@ export function Editor({ sample }: { sample: string | null }) {
         <aside className="order-2 border-t lg:order-1 lg:h-[calc(100dvh-6.5rem)] lg:overflow-y-auto lg:border-t-0 lg:border-r" aria-label="Chart settings">
           <Tabs value={tab} onValueChange={setTab} className="gap-0">
             <div className="sticky top-0 z-30 border-b bg-background px-4 py-2">
-              <TabsList className="grid h-auto w-full grid-cols-4 [&_button]:h-auto [&_button]:whitespace-normal [&_button]:[overflow-wrap:anywhere]">
+              <TabsList className="grid h-auto w-full grid-cols-4 [&_button]:h-auto [&_button]:whitespace-normal">
                 <TabsTrigger value="data">Data</TabsTrigger>
                 <TabsTrigger value="chart">Chart</TabsTrigger>
                 <TabsTrigger value="style">Style</TabsTrigger>
