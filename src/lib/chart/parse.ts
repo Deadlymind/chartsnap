@@ -1,4 +1,4 @@
-import { t } from "@/i18n";
+import { locale, t } from "@/i18n";
 import type { ChartSpec, ChartType, Column, ColumnType, DataState, Dataset, RowFilter } from "./types";
 
 export const MAX_ROWS = 5000;
@@ -234,18 +234,33 @@ export function detectNumberStyle(rows: string[][]): "dot" | "comma" {
   let dot = 0;
   let comma = 0;
   let seen = 0;
+  /** What the mark in numbers such as 1.250 would mean if it stood between thousands, and where such numbers are. */
+  let thousands: "dot" | "comma" | null = null;
+  const unsettled = new Set<number>();
+  const hundreds = new Set<number>();
   outer: for (const row of rows) {
-    for (const cell of row) {
-      if (!/[.,]/.test(cell)) continue;
+    for (const [column, cell] of row.entries()) {
+      if (!/[.,]/.test(cell)) {
+        if (/^\D*\d{3}\D*$/.test(cell)) hundreds.add(column);
+        continue;
+      }
       const parts = splitNumber(cell);
       if (!parts) continue;
       const style = styleOf(parts.body);
       if (style === "dot") dot += 1;
       else if (style === "comma") comma += 1;
+      else if (style === "either") {
+        unsettled.add(column);
+        thousands ??= parts.body.includes(",") ? "dot" : "comma";
+      }
       if (++seen > 4000) break outer;
     }
   }
-  return comma > dot ? "comma" : "dot";
+  if (dot || comma) return comma > dot ? "comma" : "dot";
+  // In "1.250, 950, 12.400" the 950 tells that the mark stands between thousands. After that, the language of the page counts.
+  if (thousands && [...unsettled].some((column) => hundreds.has(column))) return thousands;
+  const mark = new Intl.NumberFormat(locale()).formatToParts(1.5).find((part) => part.type === "decimal")?.value;
+  return thousands === "comma" && mark === "," ? "comma" : "dot";
 }
 
 /* ------------------------------------------------------------------ dates */
