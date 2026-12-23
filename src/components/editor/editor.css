@@ -1813,6 +1813,24 @@ html:not([lang="en"]) .kinds-rail strong {
   }
 }
 
+/* The four tabs share their line as the words need it: "Заголовок" and "Диаграмма" stay whole. */
+html:not([lang="en"]) .tabs {
+  grid-auto-columns: minmax(min-content, auto);
+}
+
+html:not([lang="en"]) .tabs button {
+  overflow-wrap: normal;
+  hyphens: manual;
+}
+
+@media (max-width: 1180px) {
+  html:not([lang="en"]) .tabs button {
+    padding-inline: 2px;
+    font-size: 0.8125rem;
+    letter-spacing: -0.01em;
+  }
+}
+
 @page wide {
   size: landscape;
 }
