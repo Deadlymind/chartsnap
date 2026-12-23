@@ -117,3 +117,26 @@ test("clearing the saved work empties both designs, and Undo brings both back", 
   await expect(cell(page, 1, "B")).toHaveValue("4,100");
   expect(faults).toEqual([]);
 });
+
+test("the classic design knows thousands with a dot from decimals", async ({ page }) => {
+  const faults = listen(page);
+  const paste = async (rows: string[], words: string[]) => {
+    const [begin, field, use] = words;
+    await page.getByRole("button", { name: begin, exact: true }).click();
+    await page.getByRole("textbox", { name: field }).fill(rows.join("\n"));
+    await page.getByRole("button", { name: use, exact: true }).click();
+  };
+  const english = ["Paste data", "Data to paste", "Use this data"];
+  await open(page, "/editor/?lang=en", "classic");
+  // 950 beside 1.250 and 12.400: the dot stands between thousands.
+  await paste(["City\tVisitors", "Bonn\t1.250", "Kiel\t950", "Ulm\t12.400"], english);
+  await expect(page.getByText("Detected: 1.234,5 (decimal comma)")).toBeVisible();
+  await paste(["Rate\tDollars", "Monday\t1.125", "Tuesday\t1.131"], english);
+  await expect(page.getByText("Detected: 1,234.5 (decimal point)")).toBeVisible();
+  // Nothing in this table tells. On a German page they are thousands, too.
+  const german = (await (await page.request.get("/locales/de.json")).json()) as Record<string, string>;
+  await open(page, "/editor/?lang=de", "classic");
+  await paste(["Stadt\tBesucher", "Bonn\t1.250", "Ulm\t12.400"], english.map((words) => german[words]));
+  await expect(page.getByText(german["Detected: 1.234,5 (decimal comma)"])).toBeVisible();
+  expect(faults).toEqual([]);
+});
