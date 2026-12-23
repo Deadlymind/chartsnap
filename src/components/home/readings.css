@@ -127,8 +127,10 @@
   background: transparent;
 }
 
+/* The row has the height of the box and not that of the chart: the chart is drawn for its row, and would only ever grow. */
 .result {
   display: grid;
+  grid-template-rows: minmax(0, 1fr);
   height: 288px;
 }
 

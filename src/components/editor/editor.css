@@ -1823,11 +1823,21 @@ html:not([lang="en"]) .tabs button {
   hyphens: manual;
 }
 
-@media (max-width: 1180px) {
+@media (max-width: 1240px) {
   html:not([lang="en"]) .tabs button {
     padding-inline: 2px;
     font-size: 0.8125rem;
     letter-spacing: -0.01em;
+  }
+}
+
+/* A tablet on its side has just room for the longer names in the bar. */
+@media (min-width: 700px) and (max-width: 860px) {
+  html:not([lang="en"]) .bar {
+    column-gap: 6px;
+  }
+  html:not([lang="en"]) .bar .btn {
+    padding-inline: 8px;
   }
 }
 
