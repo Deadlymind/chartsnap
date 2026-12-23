@@ -153,4 +153,16 @@
   .looks label {
     flex: 1 1 40%;
   }
+
+  /* The name of a style is one long word in many languages. Its button grows with it. */
+  html:not([lang="en"]) .looks label {
+    min-width: min-content;
+    padding-inline: 10px;
+  }
+
+  html:not([lang="en"]) .looks label,
+  html:not([lang="en"]) .looks label span {
+    overflow-wrap: normal;
+    hyphens: manual;
+  }
 }
