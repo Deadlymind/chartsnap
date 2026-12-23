@@ -68,6 +68,12 @@ body:has(.workspace) .top {
   }
 }
 
+/* The name may be in another script than the page. It still begins where the page does. */
+[dir="rtl"] .bar-name input {
+  margin-inline: -7px;
+  text-align: right;
+}
+
 .bar-name input:hover {
   border-color: var(--edge);
 }
@@ -1525,18 +1531,19 @@ body:has(.workspace) .top {
     width: max-content;
   }
 
-  .stage-tools {
-    flex-wrap: nowrap;
-  }
-
-  .stage-tools[data-custom] {
-    flex-wrap: wrap;
-  }
-
+  /* Chart and Data table get a row of their own where their words are too long to stand beside the size. */
   .stage-tools > .field:first-child {
-    flex: 0 1 172px;
+    flex: 1 1 112px;
     grid-template-columns: minmax(0, 1fr);
     min-width: 0;
+  }
+
+  .stage-tools > .field:last-child {
+    flex: 1 0 auto;
+  }
+
+  .stage-tools .choice label {
+    white-space: nowrap;
   }
 
   .enlarge {

@@ -58,7 +58,7 @@ describe("a chart of the classic design", () => {
     expect(JSON.parse(kept.get(OWN) ?? "")).toHaveLength(2);
     expect(kept.get(CLASSIC)).toBe(text);
     // One more is saved there, which writes the whole list again.
-    there({ ...version("c", 7) }, { spec: old.spec, ...version("b", 6) }, version("a", 5));
+    there(version("c", 7), Object.fromEntries(Object.entries(version("b", 6)).reverse()), version("a", 5));
     expect(here()).toEqual(["c Older", "b Older", "a Older"]);
   });
 
