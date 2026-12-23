@@ -429,6 +429,7 @@ html:not([lang="en"]) .kinds label {
 
   /* These scripts write the months in full, and eight of them stand side by side. */
   :root:is([lang="ar"], [lang="ur"], [lang="hi"], [lang="bn"]) .ledger tbody th {
+    overflow: visible;
     font-size: 0.6875rem;
   }
 
@@ -445,5 +446,11 @@ html:not([lang="en"]) .kinds label {
   .kinds {
     max-width: none;
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 340px) {
+  :root:is([lang="ar"], [lang="ur"], [lang="hi"], [lang="bn"]) .ledger tbody th {
+    font-size: 0.625rem;
   }
 }
