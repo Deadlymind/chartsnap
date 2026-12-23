@@ -1,7 +1,7 @@
 // Charts that people save or leave open in one design and look for in the other. Runs with both designs behind the
 // real web server.
 import { expect, type Page, test } from "@playwright/test";
-import { listen, open, stored } from "./both/steps";
+import { button, listen, open, shows, stored } from "./both/steps";
 import { cell, chart, save, savedCharts } from "./desk";
 
 const LIST = "local chartsnap:charts:v1";
@@ -78,6 +78,21 @@ test("the chart that is open in the classic design opens in the new one, and lat
   await expect(chart(page, /Highest: Sourdough loaf: 4,300/)).toBeVisible();
   await page.locator(".bar").getByRole("button", { name: "Undo" }).click();
   await expect(chart(page, /Highest: Croissant: 9,000/)).toBeVisible();
+  expect(faults).toEqual([]);
+});
+
+test("a chart somebody works on in the classic design stays open, and the new design opens beside it", async ({ page, context }) => {
+  const faults = listen(page);
+  await open(page, "/editor/?sample=bakery", "classic");
+  await cell(page, 1, "B").fill("4,100");
+  // Right after typing, before the classic design has put the chart away.
+  const [beside] = await Promise.all([context.waitForEvent("page"), button(page, "classic").filter({ visible: true }).first().click()]);
+  await shows(beside, "new");
+  await shows(page, "classic");
+  await expect(cell(page, 1, "B")).toHaveValue("4,100");
+  await keptThere(page, "4,100");
+  await beside.reload();
+  await expect(chart(beside, /Highest: Sourdough loaf: 4,100/)).toBeVisible();
   expect(faults).toEqual([]);
 });
 
