@@ -1845,6 +1845,13 @@ html:not([lang="en"]) .tabs button {
   size: landscape;
 }
 
+/* A small phone on its side: the chart stays in view, and leaves room for what is being filled in below it. */
+@media (max-width: 699px) and (max-height: 400px) {
+  .paper {
+    width: min(100cqw, 27dvh * var(--w) / var(--h));
+  }
+}
+
 /* "Schlagzeile" and "Заголовок" are as wide as a sixth of a phone. */
 @media (max-width: 430px) {
   html:not([lang="en"]) .dock button {
